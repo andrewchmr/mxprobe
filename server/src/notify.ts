@@ -136,6 +136,9 @@ Your payment link, good for this key at any time:
 
 Your dashboard (usage, keys, payments; sign in with this address): ${siteUrl}/dashboard
 Docs: ${siteUrl}/docs
+
+You did not ask for this key? Someone used your address. Do not pay with the link above: sign in to the dashboard and revoke the key.
+
 Questions or a bug: reply to this email.`,
   };
 }

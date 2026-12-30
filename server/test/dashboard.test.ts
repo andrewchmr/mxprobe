@@ -193,7 +193,13 @@ test("keys: the owner keeps or revokes the key of a signup by API before the fir
   const t = await boot();
   try {
     const stranger = await t.signup("owner@good.test");
+    const link = new URL((await t.api("GET", "/v1/balance", undefined, stranger.headers)).body.buy_url).pathname;
+    const buy = async () => (await fetch(t.base + link, { redirect: "manual" })).headers.get("location") ?? "";
+    assert.equal((await t.api("POST", "/v1/credits/checkout", {}, stranger.headers)).status, 200, "an agent can buy before a person signs in");
+    assert.doesNotMatch(await buy(), /dashboard/);
     const session = await signIn(t, "owner@good.test");
+    assert.equal((await t.api("POST", "/v1/credits/checkout", {}, stranger.headers)).body.error, "unconfirmed_key");
+    assert.match(await buy(), /\/dashboard\/keys$/, "the payment link leads to the decision");
     const key = (await t.api("GET", "/v1/keys", undefined, session)).body.keys[0];
     assert.equal(key.unconfirmed, true);
     assert.equal((await t.api("POST", "/v1/credits/checkout", {}, session)).body.error, "unconfirmed_key");
@@ -201,6 +207,8 @@ test("keys: the owner keeps or revokes the key of a signup by API before the fir
     assert.equal((await t.api("POST", `/v1/keys/${key.id}/confirm`, {}, stranger.headers)).body.error, "sign_in_required", "a key cannot keep itself");
     assert.equal((await t.api("POST", `/v1/keys/${key.id}/confirm`, {}, session)).status, 200);
     assert.equal((await t.api("POST", "/v1/credits/checkout", {}, session)).status, 200);
+    assert.equal((await t.api("POST", "/v1/credits/checkout", {}, stranger.headers)).status, 200);
+    assert.doesNotMatch(await buy(), /dashboard/);
     const made = await t.api("POST", "/v1/keys", { name: "mine" }, session);
     assert.equal(made.body.key.unconfirmed, false);
   } finally {

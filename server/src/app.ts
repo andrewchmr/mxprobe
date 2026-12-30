@@ -417,10 +417,17 @@ export function createApp({ db, verifier, notifier, config, fetchImpl = fetch, l
     return [200, res];
   }
 
+  /**
+   * Anyone can sign up by API with the address of another person, and the owner must not pay for
+   * credits that such a key can spend. So after the first sign-in of the owner, no payment starts
+   * until the owner keeps or revokes that key. Each payment path asks this. Before the first
+   * sign-in an agent can buy, as it always could; the signup mail tells a stranger not to pay.
+   */
+  const ownerMustDecide = (account: KeyRow): boolean => account.owner_at !== null && db.apiKeysOf(account.id).some((key) => key.unconfirmed);
+
   async function checkout(req: IncomingMessage): Promise<Reply> {
-    const { account: k, sessionId } = credential(req);
-    // Anyone can sign up by API with the address of another person. The owner must not pay for credits that such a key can spend.
-    if (sessionId !== null && db.apiKeysOf(k.id).some((key) => key.unconfirmed)) {
+    const { account: k } = credential(req);
+    if (ownerMustDecide(k)) {
       throw new HttpError(409, "unconfirmed_key", `An API key was made for this address before the first sign-in. Keep it or revoke it first: ${cfg.siteUrl}/dashboard/keys.`);
     }
     const body = await readJson(req);
@@ -439,6 +446,9 @@ export function createApp({ db, verifier, notifier, config, fetchImpl = fetch, l
     const got = Buffer.from(token);
     if (!row || want.length !== got.length || !timingSafeEqual(want, got)) throw new HttpError(404, "unknown_link", "That payment link is not known. Run `npx mxprobe buy` or POST /v1/credits/checkout with the key.");
     if (row.revoked) throw new HttpError(403, "key_revoked", "This key was revoked. Write to hello@mxprobe.dev.");
+    // A person opens this link, so the answer is the page where the decision is made.
+    const keysPage = `${cfg.siteUrl}/dashboard/keys`;
+    if (ownerMustDecide(row)) return [303, { url: keysPage }, { location: keysPage }];
     db.countFunnel("buy_link");
     const session = await startCheckout(row, packsOf(url.searchParams.get("packs")));
     return [303, { url: session.url }, { location: session.url }];

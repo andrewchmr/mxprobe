@@ -18,7 +18,8 @@ CREATE TABLE IF NOT EXISTS keys (
   signup_ip TEXT,
   created_at TEXT NOT NULL DEFAULT (${NOW}),
   last_used_at TEXT,
-  low_notice_at TEXT
+  low_notice_at TEXT,
+  owner_at TEXT
 );
 CREATE INDEX IF NOT EXISTS keys_signup_ip ON keys(signup_ip, created_at);
 CREATE TABLE IF NOT EXISTS credit_events (
@@ -159,10 +160,12 @@ export interface KeyRow {
   last_used_at: string | null;
   /** When the low-credit mail went out; cleared by a purchase. */
   low_notice_at: string | null;
+  /** The first sign-in with a code by mail: from then on, the owner of the address is known. */
+  owner_at: string | null;
 }
 
 /** A key as `admin keys` lists it: everything but the hash. */
-export type KeyListing = Omit<KeyRow, "key_hash">;
+export type KeyListing = Omit<KeyRow, "key_hash" | "owner_at">;
 
 export interface ApiKeyRow {
   id: number;
@@ -354,6 +357,7 @@ export function openDb(path = ":memory:"): Db {
   // Columns added after the first deploy; CREATE TABLE IF NOT EXISTS skips them on an old file.
   const keyColumns = new Set(db.prepare("PRAGMA table_info(keys)").all().map((c) => String(c["name"])));
   if (!keyColumns.has("low_notice_at")) db.exec("ALTER TABLE keys ADD COLUMN low_notice_at TEXT");
+  if (!keyColumns.has("owner_at")) db.exec("ALTER TABLE keys ADD COLUMN owner_at TEXT");
   const eventColumns = new Set(db.prepare("PRAGMA table_info(credit_events)").all().map((c) => String(c["name"])));
   if (!eventColumns.has("amount_cents")) db.exec("ALTER TABLE credit_events ADD COLUMN amount_cents INTEGER");
   if (!eventColumns.has("currency")) db.exec("ALTER TABLE credit_events ADD COLUMN currency TEXT");
@@ -378,6 +382,7 @@ export function openDb(path = ":memory:"): Db {
     countLoginAttempt: db.prepare("UPDATE login_codes SET attempts = attempts + 1 WHERE id_hash = ? AND attempts < ?"),
     useLoginCode: db.prepare("UPDATE login_codes SET used = 1 WHERE id_hash = ? AND used = 0"),
     pruneLoginCodes: db.prepare("DELETE FROM login_codes WHERE created_at < ?"),
+    setOwner: db.prepare("UPDATE keys SET owner_at = ? WHERE id = ? AND owner_at IS NULL"),
     createSession: db.prepare("INSERT INTO sessions (account_id, token_hash, ip, created_at, expires_at) VALUES (?, ?, ?, ?, ?)"),
     sessionFrom: db.prepare("SELECT COUNT(*) AS n FROM sessions s JOIN keys k ON k.id = s.account_id WHERE k.email = ? AND s.ip = ?"),
     sessionByHash: db.prepare("SELECT id, account_id, created_at, expires_at FROM sessions WHERE token_hash = ?"),
@@ -488,7 +493,10 @@ export function openDb(path = ":memory:"): Db {
     countLoginAttempt: (idHash, max) => Number(q.countLoginAttempt.run(idHash, max).changes) === 1,
     useLoginCode: (idHash) => Number(q.useLoginCode.run(idHash).changes) === 1,
     pruneLoginCodes: (beforeIso) => Number(q.pruneLoginCodes.run(beforeIso).changes),
-    createSession: (accountId, tokenHash, ip, atIso, expiresIso) => void q.createSession.run(accountId, tokenHash, ip, atIso, expiresIso),
+    createSession(accountId, tokenHash, ip, atIso, expiresIso) {
+      q.createSession.run(accountId, tokenHash, ip, atIso, expiresIso);
+      q.setOwner.run(atIso, accountId);
+    },
     hasSessionFrom: (email, ip) => count(q.sessionFrom.get(email, ip)) > 0,
     sessionByHash: (tokenHash) => plain<SessionRow>(q.sessionByHash.get(tokenHash)),
     deleteSession: (id) => void q.deleteSession.run(id),
