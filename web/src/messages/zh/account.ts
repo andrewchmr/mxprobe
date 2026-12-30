@@ -1,0 +1,293 @@
+// The words of the account pages in Simplified Chinese. The rules are in ../en/account.ts.
+import type { AccountTexts } from '../en/account';
+import { facts } from '../facts';
+
+const { FREE } = facts('zh');
+
+export const account: AccountTexts = {
+  common: {
+    loading: '加载中',
+    copied: '已复制',
+    copyFailed: '无法复制。请手动选择文本。',
+    copyWhat: '复制：{what}',
+    copiedWhat: '已复制：{what}',
+    cancel: '取消',
+    neverUsed: '从未使用',
+    neverExpires: '永不过期',
+    noScript: '此页面需要 JavaScript。命令行工具也能完成同样的操作：`npx mxprobe --help`',
+  },
+
+  errors: {
+    network: 'API 没有响应。请检查您的网络连接和状态页面，然后重试。',
+    invalid_email: '此邮箱地址无效。',
+    disposable_domain: '请使用长期有效的邮箱地址：验证码会发送到该地址。',
+    undeliverable_email: '此地址无法接收邮件。',
+    rate_limited: '请求过多。请等待 1 分钟后重试。',
+    too_many_signups: '今天从您所在网络创建的新账户过多。请明天再试。',
+    mail_failed: '验证码邮件发送失败。请几分钟后重试，或发邮件至 hello@mxprobe.dev。',
+    invalid_login_code:
+      '此验证码不正确，或已失效。每个验证码只能使用一次，有效期 10 分钟，最多尝试 5 次。',
+    invalid_google_login: '此次 Google 登录无效或已结束。请重新开始。',
+    google_failed: 'Google 登录失败。请重试，或使用邮箱验证码登录。',
+    google_denied: 'Google 登录已取消。',
+    google_unverified: 'Google 未确认此地址属于您。请使用邮箱验证码登录。',
+    google_expired: 'Google 登录超时。请重新开始。',
+    invalid_session: '您的会话已结束。请重新登录。',
+    key_revoked: '此密钥已被撤销。请在控制台中创建新密钥。',
+    too_many_keys: '此账户已有 10 个密钥，已达上限。请先撤销一个。',
+    unknown_key: '此账户没有该密钥。',
+    unconfirmed_key: '在您登录之前，已有一个 API 密钥使用您的地址创建。请先保留或撤销它。',
+    payments_not_configured: '目前无法付款。请发邮件至 hello@mxprobe.dev。',
+    unknown: '出现问题。请重试，或发邮件至 hello@mxprobe.dev。',
+  },
+
+  login: {
+    title: '登录 MX Probe',
+    google: '使用 Google 继续',
+    googleBusy: '正在打开 Google…',
+    googleBack: '正在登录…',
+    or: '或',
+    email: '邮箱',
+    emailPlaceholder: 'you@company.com',
+    send: '发送验证码到邮箱',
+    sending: '发送中…',
+    agree: `无需密码。新地址会获得一个带有 ${FREE} 次免费检测的账户，无需绑定银行卡。继续即表示您同意[服务条款](/terms)和[隐私政策](/privacy)。`,
+    connecting: '登录后即可将应用连接到您的账户。',
+    sent: '我们已向 {email} 发送验证码。请在此浏览器中输入。',
+    code: '8 位验证码',
+    codeTitle: '邮件中的 8 位数字',
+    signIn: '登录',
+    checking: '验证中…',
+    otherEmail: '使用其他邮箱',
+    newCode: '重新发送验证码',
+    newCodeWait: '1 分钟后可重新发送',
+  },
+
+  consent: {
+    title: '连接 {app}',
+    asks: '它请求使用账户 {email} 检测邮箱地址。',
+    sentToSite: '访问权限将发送到 {to}。只有在您认识此地址时才继续。',
+    sentToComputer:
+      '访问权限将发送到这台电脑上的一个程序，地址为 {to}。只有在此连接由您本人发起时才继续。',
+    sentToApp:
+      '访问权限将发送到此设备上用于打开 {to} 地址的应用。我们无法核实是哪个应用。只有在此连接由您本人发起时才继续。',
+    points: [
+      '它可以检测地址、查看您的余额并创建付款链接。它不能付款。',
+      '每次检测消耗您账户中的 1 个积分。您有 {credits} 个积分。',
+      '它会获得自己的 API 密钥。该密钥以应用名称显示在 [API 密钥]({href})中，您可以随时撤销。',
+    ],
+    allow: '允许访问',
+    cancel: '取消',
+    otherAccount: '使用其他账户',
+    opening: '正在返回应用…',
+    done: '如果应用没有打开，您可以关闭此标签页。',
+    reading: '正在读取请求…',
+    noRequestTitle: '没有应用请求访问',
+    noRequest: '请在您的 MCP 客户端中发起连接。它会带着请求打开此页面。请求的有效期为 15 分钟。',
+    unknownTitle: '该应用未注册',
+    unknown:
+      '我们不认识此链接中的应用。没有授予任何权限。请在您的 MCP 客户端中移除该连接，然后重新添加。',
+    addressTitle: '该返回地址未注册',
+    address:
+      '该应用要求把结果发送到一个它未注册的地址。没有授予任何权限。请在您的 MCP 客户端中移除该连接，然后重新添加。',
+    invalidTitle: '该应用的请求不正确',
+    invalid: '{app} 发送了一个我们无法接受的请求。没有授予任何权限。',
+    goBack: '返回 {to}',
+    fullTitle: '此账户已有 10 个密钥',
+    full: '已达上限。请撤销一个，然后重新发起连接。',
+    manageKeys: '打开 API 密钥',
+    failedTitle: '操作失败',
+    howItWorks: '连接的工作原理',
+  },
+
+  paid: {
+    title: '已收到付款',
+    text: 'Stripe 确认付款后，积分会立即计入您的账户，通常只需几秒。收据会通过邮件发送给您。',
+    checkTitle: '查看余额',
+    check:
+      '打开[控制台](/dashboard/billing)，运行 `npx mxprobe balance`，或调用 `GET /v1/balance`。正在等待积分的智能体可以立即用同一个密钥继续。',
+    late: '如果 5 分钟后余额仍未变化，请回复收据邮件，或发邮件至 [hello@mxprobe.dev](mailto:hello@mxprobe.dev) 并注明付款时间。',
+  },
+
+  nav: {
+    home: '首页',
+    usage: '用量',
+    keys: 'API 密钥',
+    mcp: 'MCP',
+    billing: '账单',
+    docs: '文档',
+  },
+  menu: {
+    label: '账户菜单',
+    account: '账户',
+    theme: '主题',
+    light: '浅色',
+    dark: '深色',
+    system: '跟随系统',
+    language: '语言',
+    signOut: '退出登录',
+  },
+  unconfirmed:
+    '在您登录此处之前，已有一个 API 密钥使用您的地址创建。购买积分之前，请先[保留或撤销它](/dashboard/keys)。',
+
+  home: {
+    balance: '余额',
+    credits: '积分',
+    rateLimit: '速率限制',
+    perMinute: '次检测 / 分钟',
+    last30: '最近 30 天',
+    requests: '次请求，消耗 {credits} 积分',
+    firstTitle: '发送第一个请求',
+    noKey: '您还没有 API 密钥。请先创建一个，然后运行此命令。',
+    haveKeys: '请将您的一个 API 密钥填入此命令。有效密钥：{n} 个。',
+    command: 'curl 命令',
+    createKey: '创建密钥',
+    manageKeys: '管理密钥',
+    quickstart: '快速入门',
+    creditsTitle: '积分',
+    creditsText: '1 个积分对应检测一个地址。无法连接到邮件服务器的检测会退还积分。积分永不过期。',
+    linkUsage: '每日请求数和积分',
+    linkBilling: '购买积分、付款记录和积分记录',
+    linkStatus: 'API 和探测的公开状态',
+  },
+
+  usage: {
+    title: '用量',
+    note: '最近 {n} 天，UTC',
+    requests: '请求',
+    credits: '积分',
+    unitRequests: '次请求',
+    unitCredits: '积分',
+    perDay: '每日用量（{unit}）',
+    byAction: '按操作',
+    noChecks: '此期间没有检测。',
+    days: '每日明细',
+    daysText: '这里不显示您检测过的地址：它们会在 24 小时后删除，只保留数量。',
+    noRequests: '此期间没有请求。文档中的快速入门会介绍如何发送第一个请求。',
+    day: '日期',
+    checks: '检测',
+  },
+
+  keys: {
+    title: 'API 密钥',
+    create: '创建密钥',
+    newTitle: '您的新密钥',
+    newText: '请立即复制。它只显示一次，我们只保存其哈希值。',
+    key: '密钥',
+    done: '完成',
+    createTitle: '创建 API 密钥',
+    createText: '以 `Authorization: Bearer` 的形式发送。所有密钥使用同一份积分。',
+    name: '名称',
+    namePlaceholder: '例如 laptop 或 prod',
+    revoked: '密钥已撤销',
+    kept: '密钥已保留',
+    yoursTitle: '这个密钥是您的吗？',
+    yoursText:
+      '密钥 {prefix} 是在此地址得到验证之前通过 API 注册创建的，创建日期：{date}。如果是您或您的智能体创建的，请保留它。如果不是，则说明有其他人使用了您的地址：请撤销该密钥。做出选择后，您就可以购买积分。',
+    keep: '保留密钥',
+    revokeThe: '撤销密钥',
+    emptyTitle: '暂无 API 密钥',
+    emptyText: '创建一个密钥即可开始发送请求，也可以在 MCP 页面连接应用。',
+    status: '状态',
+    secret: '密钥',
+    created: '创建时间',
+    lastUsed: '上次使用',
+    unnamed: '未命名',
+    waits: '等待您确认',
+    active: '有效',
+    actionsFor: '{name} 的操作',
+    revoke: '撤销密钥',
+    revokeTitle: '撤销此密钥？',
+    revokeText: '所有使用 {name} 的程序会立即停止工作。此操作无法撤回。您的积分会保留。',
+    foot: '您通过 MCP 连接的每个应用在这里都有自己的密钥，以应用名称命名。如需连接 Claude、ChatGPT、Cursor 或其他客户端，请参见 [MCP](/dashboard/mcp)。您最多可以有 {max} 个密钥，例如每个智能体一个。',
+  },
+
+  billing: {
+    title: '账单',
+    credits: '积分',
+    buyTitle: '购买积分',
+    buyText:
+      '{checks} 次检测 {price}，一次付款，无需订阅。积分永不过期，所有积分包都计入同一个余额。通过 Stripe 进行银行卡支付。',
+    one: '1 个积分包',
+    many: '{n} 个积分包',
+    amount: '{n} 积分',
+    buy: '购买',
+    opening: '正在打开…',
+    off: '目前无法付款。请发邮件至 hello@mxprobe.dev。',
+    payments: '付款记录',
+    paymentsText: '每次付款后，确认邮件会发送到 {email}。问题和退款：hello@mxprobe.dev。',
+    noPayments: '暂无付款。',
+    date: '日期',
+    amountHead: '金额',
+    creditsHead: '积分',
+    status: '状态',
+    paid: '已支付',
+    history: '积分记录',
+    historyText: '计入余额的积分。检测消耗的积分见“用量”页面。',
+    nothing: '暂无记录。',
+    kind: '类型',
+    reference: '说明',
+    expires: '到期时间',
+    kinds: {
+      signup: { label: '免费', reference: '新账户的免费检测' },
+      purchase: { label: '购买', reference: '银行卡付款' },
+      refund: { label: '退还', reference: '无法连接到邮件服务器' },
+      manual: { label: '调整', reference: '由 MX Probe 更改' },
+    },
+  },
+
+  mcp: {
+    title: 'MCP',
+    note: '一行配置，让您的智能体能够验证邮箱',
+    tabs: '按客户端设置',
+    thenTell: '然后告诉智能体',
+    firstPromptLabel: '第一条提示词',
+    firstPrompt:
+      '用 MX Probe 检测 hello@example.com。告诉我 action、原因以及剩余多少积分。在向列表发送邮件之前，先检测每个地址，并跳过 action 为 kill 的地址。',
+    setup: {
+      'claude-code': {
+        label: 'Claude Code',
+        blurb:
+          '只需一行，且不含密钥。然后在 Claude Code 中输入 /mcp 并选择 mxprobe：浏览器会打开，您在那里允许连接。',
+        commands: ['添加服务器', '或在 Claude Code 中作为插件在本地运行'],
+      },
+      connectors: {
+        label: 'Claude.ai / Claude Desktop',
+        blurb:
+          '在“设置”中打开“连接器”，用此地址添加自定义连接器。Claude 会让您登录并请您允许连接，无需粘贴任何内容。',
+        commands: ['服务器地址'],
+      },
+      chatgpt: {
+        label: 'ChatGPT',
+        blurb:
+          '在网页版（付费方案）中：在“设置”里打开开发者模式，然后将此地址添加为使用 OAuth 的自定义 MCP 服务器。ChatGPT 会让您登录，无需粘贴任何内容。',
+        commands: ['服务器地址'],
+      },
+      config: {
+        label: 'Cursor / 配置文件',
+        blurb:
+          '将以下内容添加到客户端的 MCP 配置中，例如 ~/.cursor/mcp.json。客户端会打开浏览器，您在那里允许连接。',
+        commands: ['MCP 配置', '如果客户端无法登录，请发送密钥'],
+      },
+      codex: {
+        label: 'Codex',
+        blurb: '在终端中运行两行命令。第二行会打开浏览器。',
+        commands: ['添加服务器并登录', '或在 ~/.codex/config.toml 中使用密钥'],
+      },
+      local: {
+        label: '本地运行',
+        blurb:
+          '同样的工具也可以在本地运行。DNS 检测在本地免费，无需密钥；有密钥时，还会询问邮件服务器。需要 Node 20 或更高版本。',
+        commands: [
+          '本地 MCP 服务器，例如在 Claude Code 中',
+          '从命令行对列表进行免费 DNS 检测，无需密钥',
+          '从命令行进行邮箱检测，使用您的密钥',
+        ],
+      },
+    },
+    afterKey:
+      '代码块中显示 {key} 的地方，请填入[一个 API 密钥](/dashboard/keys)。请为每个智能体创建一个密钥，这样可以单独撤销其中一个。通过登录连接的应用会获得自己的密钥。',
+    afterDocs:
+      '托管服务器为 api.mxprobe.dev/mcp，积分和限制与 API 相同。[MCP 文档](/docs/mcp)列出了每个工具，[llms.txt](/llms.txt) 则用一个页面向智能体介绍整个 API。',
+  },
+};

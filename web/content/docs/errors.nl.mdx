@@ -1,0 +1,51 @@
+---
+title: Fouten
+description: Statuscodes, foutcodes en wat je moet doen.
+---
+
+Fouten zijn JSON met een stabiele `error` en een `message` voor een mens. Voor een fout wordt nooit
+iets afgerekend.
+
+```json
+{
+  "error": "rate_limited",
+  "message": "60 checks a minute per account",
+  "retry_after_seconds": 42
+}
+```
+
+Vergelijk op `error`, nooit op `message`. De code verandert niet; het bericht kan wel veranderen.
+
+| Status | Code | Betekenis | Wat je doet |
+| --- | --- | --- | --- |
+| 400 | `invalid_json` | de body is geen JSON | herstel de request |
+| 400 | `no_emails` | geen `emails` of `email` in de body | herstel de request |
+| 400 | `too_many_emails` | meer adressen dan `max` | stuur groepen van 100 |
+| 400 | `invalid_emails` | een item is geen tekst | herstel de request |
+| 400 | `invalid_email` | registreren of inloggen met een adres dat niet geldig is | verbeter het adres |
+| 401 | `missing_api_key` | geen key | controleer de header |
+| 401 | `invalid_api_key` | de key bestaat niet | controleer de key |
+| 402 | `insufficient_credits` | de call heeft meer credits nodig dan je hebt | laat `checkout_url` aan een mens zien |
+| 403 | `key_revoked` | de key is ingetrokken | maak een nieuwe key aan in het dashboard |
+| 403 | `sign_in_required` | alleen iemand die is ingelogd kan dit doen, een key niet | gebruik het dashboard |
+| 404 | `unknown_link` | de betaallink bestaat niet | haal een nieuwe op met `GET /v1/balance` |
+| 409 | `already_registered` | het adres heeft een account | log in en maak een key aan |
+| 409 | `unconfirmed_key` | de eigenaar heeft nog niet gezegd dat deze key van hem of haar is | de eigenaar opent de [pagina met keys](/dashboard/keys) |
+| 409 | `too_many_keys` | het account heeft 10 keys | trek er een in |
+| 413 | `body_too_large` | de body is groter dan 64 KB | stuur minder adressen |
+| 422 | `disposable_domain` | registratie met een wegwerpadres | gebruik een adres dat je blijft gebruiken |
+| 422 | `undeliverable_email` | registratie met een adres dat geen mail kan ontvangen | verbeter het adres |
+| 429 | `rate_limited` | boven een [rate limit](/docs/credits#rate-limits) | wacht `retry_after_seconds` |
+| 429 | `too_many_signups` | vandaag te veel nieuwe accounts vanaf dit IP-adres | probeer het morgen |
+| 503 | `payments_not_configured` | betalen is niet mogelijk | probeer het later |
+| 503 | `mail_failed` | de inlogcode kon niet worden verstuurd | probeer het opnieuw |
+
+## Wanneer je het opnieuw probeert
+
+- `429`: wacht `retry_after_seconds` en stuur dezelfde request opnieuw. De header `Retry-After` bevat
+  hetzelfde getal.
+- `5xx` of geen antwoord: probeer het maximaal drie keer, na 2, 4 en 8 seconden.
+- Andere `4xx`: probeer het niet opnieuw. Dezelfde request geeft hetzelfde antwoord.
+
+Een adres dat niet kan worden gecontroleerd, is geen fout. De request is `200`, en het resultaat van
+dat adres is `hold` met de reden.

@@ -1,0 +1,81 @@
+---
+title: CLI 和 Node
+description: 在 shell 或 Node 中检测邮箱地址，并在本地进行免费的 DNS 检测。
+---
+
+npm 上的 `mxprobe` 软件包包含命令行工具、[MCP 服务器](/docs/mcp)和 Node 客户端。它需要 Node 20 或更高版本。许可证为 MIT，代码在 [GitHub](https://github.com/andrewchmr/mxprobe) 上。
+
+## 命令行
+
+```bash
+npx mxprobe check hello@example.com ops@example.org
+```
+
+这是免费的 DNS 检测。它在本地运行，无需密钥。加上 `--hosted` 可以同时向邮件服务器询问邮箱：
+
+```bash
+npx mxprobe signup you@company.com
+npx mxprobe check --hosted hello@example.com
+```
+
+| 命令 | 作用 |
+|---|---|
+| `check <email>...` | 免费的 DNS 检测 |
+| `check --hosted <email>...` | 同时进行邮箱检测，剩下的每个地址 1 个积分 |
+| `check --file list.txt` | 从文件中读取地址，每行一个 |
+| `check --json ...` | 以 JSON 格式输出结果 |
+| `signup <email>` | 创建密钥并保存 |
+| `balance` | 剩余积分 |
+| `buy [--packs N]` | 输出付款链接 |
+| `mcp` | 启动 MCP 服务器 |
+
+该工具先在 `MXPROBE_API_KEY` 中查找密钥，然后在 `signup` 写入的文件中查找。
+
+使用 `--hosted` 时，每次运行请检测不超过 100 个地址。限制为每分钟 60 次检测，当 API 要求等待时，该工具会停止。对于更长的列表，请使用[批量检测](/docs/batch)中的循环。
+
+`check --smtp` 从您自己的机器询问邮件服务器，无需密钥。它需要出站端口 25，而大多数家庭网络和云服务商都会屏蔽该端口。
+
+## Node
+
+```bash
+npm install mxprobe
+```
+
+```js
+import { createClient, checkEmails } from 'mxprobe';
+
+const client = createClient({ apiKey: process.env.MXPROBE_API_KEY });
+
+// The hosted check.
+const { results, credits_left } = await client.verify(['hello@example.com']);
+
+// The free DNS check first, and then the hosted check for the addresses that are left.
+const out = await checkEmails(['hello@example.com', 'x@no-such-domain.example'], {
+  hosted: true,
+  client,
+});
+console.log(out.summary);
+```
+
+软件包自带类型定义。`mxprobe-core` 只包含引擎：DNS 检测和邮箱探测，没有依赖项。
+
+## 其他语言
+
+没有其他官方客户端。该 API 只有一个重要的调用，因此使用 `fetch`、`requests` 或 `curl` 就足够了：
+
+```python
+import os
+import requests
+
+r = requests.post(
+    "https://api.mxprobe.dev/v1/verify",
+    headers={"Authorization": f"Bearer {os.environ['MXPROBE_API_KEY']}"},
+    json={"emails": ["hello@example.com"]},
+    timeout=120,
+)
+r.raise_for_status()
+for item in r.json()["results"]:
+    print(item["email"], item["action"], item["reason"])
+```
+
+您也可以根据 [openapi.json](https://mxprobe.dev/openapi.json) 生成客户端。

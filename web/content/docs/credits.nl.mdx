@@ -1,0 +1,80 @@
+---
+title: Credits
+description: Wat een check kost, wat gratis is en wat er bij nul gebeurt.
+---
+
+Eén credit is één gecontroleerd adres. 100 credits zijn gratis, en daarna kost een pakket van 10.000
+US$ 9. Je betaalt één keer. Er is geen abonnement, en credits verlopen nooit.
+
+## Wat een credit kost
+
+| Item | Credits |
+| --- | --- |
+| Adres met een geldige syntax: `send`, `hold` of `kill` | 1 |
+| Adres met een syntaxfout | 0 |
+| Hetzelfde adres nog een keer in één call | 0 |
+| Adres waarvan de mailserver niet bereikbaar was | 1, terugbetaald in hetzelfde antwoord |
+| Request die mislukt | 0 |
+| DNS-check met de commandlinetool of de MCP-server op je eigen machine | 0 |
+
+Elk antwoord van `POST /v1/verify` bevat `credits_used` (na de terugbetaling) en `credits_left`.
+
+Een `hold` kost een credit, omdat de mailserver is bevraagd en heeft geantwoord. De enige
+uitzondering is een server die niet bereikbaar was: `checks.smtp` is dan `unreachable`.
+
+## De gratis checks
+
+Een nieuw account krijgt 100 credits: één keer per IP-adres in 30 dagen, en één keer per
+bedrijfsdomein. Een account dat ze niet krijgt, begint op 0 en werkt na een aankoop op dezelfde
+manier.
+
+## Bij nul
+
+Een call die meer credits nodig heeft dan je hebt, wordt als geheel geweigerd. Er wordt niets
+afgerekend:
+
+```json
+{
+  "error": "insufficient_credits",
+  "message": "This call needs 100 credits and the key has 40.",
+  "credits_left": 40,
+  "needed": 100,
+  "checkout_url": "https://api.mxprobe.dev/v1/buy/...",
+  "checkout_hint": "..."
+}
+```
+
+`checkout_url` is de betaallink van de key. Een mens opent die en betaalt. De link verloopt nooit, en
+laat de key niet zien.
+
+Je krijgt een e-mail als het saldo onder de 20 komt.
+
+## Credits kopen
+
+| Manier | Toelichting |
+| --- | --- |
+| [Dashboard](/dashboard/billing) | kies 1, 5, 10 of 50 pakketten |
+| `npx mxprobe buy --packs 2` | toont een link |
+| `POST /v1/credits/checkout {"packs": 2}` | geeft een link; 1 tot 100 pakketten |
+| `GET /v1/buy/{token}?packs=2` | de betaallink van de key, `buy_url` in het saldo |
+
+De betaling loopt via Stripe. De credits staan op het account zodra Stripe bevestigt, meestal binnen
+enkele seconden, en je krijgt een bevestiging per mail.
+
+## Terugbetalingen
+
+Ongebruikte credits van een pakket dat in de afgelopen 14 dagen is gekocht, worden terugbetaald op
+verzoek aan [hello@mxprobe.dev](mailto:hello@mxprobe.dev). Gebruikte credits worden niet
+terugbetaald.
+
+## Rate limits [#rate-limits]
+
+| Call | Limiet |
+| --- | --- |
+| `POST /v1/verify` | 60 checks per minuut voor een account, maximaal 100 tegelijk |
+| `POST /v1/signup` | 10 requests per uur en 3 nieuwe accounts per dag per IP-adres |
+| `POST /v1/login` | één code per minuut, 5 codes per uur |
+| `GET /v1/buy/{token}` | 10 per uur per IP-adres |
+
+Boven een limiet is het antwoord `429` met `retry_after_seconds` en een `Retry-After`-header.
+[Batchchecks](/docs/batch) laat zien hoe je een lange lijst controleert.

@@ -1,0 +1,46 @@
+---
+title: AI エージェント向け
+description: エージェントの処理の流れと、指示に貼り付けるテキスト。
+---
+
+エージェントは、支払い以外のすべてを自分で行えます。キーを取得し、アドレスをチェックし、残高を確認し、クレジットがなくなると運用者に支払いリンクを示します。
+
+## 処理の流れ
+
+1. 運用者のメールアドレスで `POST /v1/signup` を呼び出します。`api_key` は 1 回しか表示されないため、保存してください。
+2. 送信の前に、毎回 `POST /v1/verify` を呼び出します。
+3. `action` の値（`send`、`hold`、`kill`）に従います。
+4. `402` が返ったら、`checkout_url` を運用者に示します。人がそこで支払うと、クレジットがアカウントに入ります。その後、同じ呼び出しをもう一度送ります。
+5. `429` が返ったら、`retry_after_seconds` の時間だけ待ちます。
+
+[ホスト型の MCP サーバー](/docs/mcp)では、人がブラウザで 1 回だけ接続を許可します。その後は、ツール `verify_email`、`verify_batch`、`balance`、`buy_credits` が手順 2 から 4 を行います。お使いのマシンで動く MCP サーバーには、手順 1 のためのツール `signup` もあります。
+
+## エージェントに渡すテキスト
+
+次のテキストを、エージェントの指示に貼り付けてください。
+
+```text
+Before you send an email, check the address with MX Probe (tool verify_email, or
+POST https://api.mxprobe.dev/v1/verify).
+- action "send": send the message.
+- action "hold": do not send. Tell me the address and the reason, and ask me.
+- action "kill": never send to this address. Remove it from the list.
+If the credits are used, show me checkout_url. Do not try to pay.
+Do not check the same address two times in one day.
+```
+
+## このドキュメントのテキスト版
+
+| アドレス | 内容 |
+| --- | --- |
+| [/llms.txt](https://mxprobe.dev/llms.txt) | 全ページの短い一覧 |
+| [/llms-full.txt](https://mxprobe.dev/llms-full.txt) | すべてのドキュメントを 1 ファイルで |
+| `/docs/<page>.md` | 1 ページ分。例：[/docs/errors.md](https://mxprobe.dev/docs/errors.md) |
+| [/openapi.json](https://mxprobe.dev/openapi.json) | API の仕様、OpenAPI 3.1 |
+| [api.mxprobe.dev](https://api.mxprobe.dev) | API 自身による説明 |
+
+## 登録には適切なアドレスを使う
+
+人が読んでいるアドレスで登録してください。キー、領収書、クレジットが少なくなったときのお知らせはそのアドレスに届き、[ダッシュボード](/dashboard)にログインできるのもそのアドレスの持ち主だけです。使い捨てドメインのアドレスは拒否されます。
+
+運用者が初めてログインすると、エージェントのキーがご自身のものかどうかをダッシュボードが尋ねます。その間もチェックは止まりません。回答を待つのは購入だけです。[認証](/docs/authentication)をご覧ください。

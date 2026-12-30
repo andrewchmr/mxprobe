@@ -173,7 +173,7 @@ export function BillingView() {
                     {e.delta > 0 ? '+' : ''}
                     {f.num(e.delta)}
                   </TableCell>
-                  <TableCell className="text-muted-foreground">{t.common.never}</TableCell>
+                  <TableCell className="text-muted-foreground">{t.common.neverExpires}</TableCell>
                 </TableRow>
               ))}
             </TableBody>

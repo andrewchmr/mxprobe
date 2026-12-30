@@ -223,7 +223,7 @@ export function KeysView() {
                   {f.date(k.created_at)}
                 </TableCell>
                 <TableCell className="text-muted-foreground tabular-nums">
-                  {k.last_used_at ? f.date(k.last_used_at) : t.common.never}
+                  {k.last_used_at ? f.date(k.last_used_at) : t.common.neverUsed}
                 </TableCell>
                 <TableCell className="text-right">
                   <DropdownMenu>

@@ -1,0 +1,90 @@
+---
+title: Início rápido
+description: A primeira verificação em dois minutos.
+---
+
+O MX Probe é uma API HTTP que diz se um endereço de e-mail pode receber e-mail. Cada endereço recebe uma
+instrução: `send`, `hold` ou `kill`, com o motivo em uma frase. Um crédito é um endereço
+verificado. Requisições com falha não custam nada. A sonda nunca envia uma mensagem.
+
+## 1. Obtenha uma chave
+
+Entre em [mxprobe.dev/dashboard](https://mxprobe.dev/dashboard) com o seu e-mail. Não há
+senha: você recebe um código de oito dígitos por e-mail. Crie uma chave ali. Uma conta nova começa com 100
+verificações grátis.
+
+Para o Claude, o ChatGPT, o Cursor ou outro cliente MCP, você não precisa de chave: conecte o
+[servidor MCP hospedado](/docs/mcp), e ele faz o seu login.
+
+Um agente pode obter uma chave com uma chamada. A chave vem na resposta e também é enviada por e-mail para o endereço:
+
+```bash
+curl https://api.mxprobe.dev/v1/signup \
+  -H "Content-Type: application/json" \
+  -d '{"email": "you@company.com"}'
+```
+
+## 2. Verifique um endereço
+
+Envie a chave no header `Authorization`.
+
+```bash
+curl https://api.mxprobe.dev/v1/verify \
+  -H "Authorization: Bearer <your key>" \
+  -H "Content-Type: application/json" \
+  -d '{"emails": ["hello@example.com"]}'
+```
+
+```json
+{
+  "results": [
+    {
+      "email": "hello@example.com",
+      "action": "send",
+      "verdict": "OK",
+      "reason": "mailbox accepted by aspmx.l.google.com",
+      "checks": {
+        "syntax": true,
+        "mx": "aspmx.l.google.com",
+        "provider": "google_workspace",
+        "smtp": "accepted",
+        "catch_all": false
+      }
+    }
+  ],
+  "summary": { "send": 1, "hold": 0, "kill": 0, "total": 1 },
+  "credits_used": 1,
+  "credits_left": 99
+}
+```
+
+## 3. Aja de acordo com a resposta
+
+| Ação | Faça isto |
+| --- | --- |
+| `send` | Envie. O servidor de e-mail aceitou a caixa de e-mail. |
+| `hold` | A resposta não é certa. Envie só se um bounce for aceitável para você. |
+| `kill` | Nunca envie. O domínio não tem servidor de e-mail, ou a caixa de e-mail não existe. |
+
+As regras completas estão em [Vereditos](/docs/verdicts).
+
+## Endpoints
+
+| Endpoint | O que faz | Créditos |
+| --- | --- | --- |
+| `POST /v1/verify` | verifica até 100 endereços | 1 por endereço |
+| `POST /v1/signup` | cria uma conta e uma chave | 0 |
+| `GET /v1/balance` | os créditos que restam e o seu link de pagamento | 0 |
+| `POST /v1/credits/checkout` | um link para pagar de 1 a 100 pacotes | 0 |
+| `GET /status` | o estado atual da API e da sonda de caixas de e-mail, sem chave | 0 |
+
+As verificações de cada dia, as compras e as chaves estão no [painel](/dashboard).
+
+Todos os parâmetros e respostas estão na [referência da API](/reference) e em
+[openapi.json](https://mxprobe.dev/openapi.json) para ferramentas.
+
+## Próximos passos
+
+- Use a partir de um agente: [servidor MCP](/docs/mcp) e o [guia para agentes](/docs/agents)
+- Verifique uma lista: [Verificações em lote](/docs/batch)
+- Use a partir de um shell ou do Node: [CLI e Node](/docs/cli)

@@ -1,0 +1,77 @@
+---
+title: Credits
+description: Was eine Prüfung kostet, was kostenlos ist und was bei null passiert.
+---
+
+Ein Credit ist eine geprüfte Adresse. 100 Credits sind kostenlos, danach kostet ein Paket mit 10.000 Credits 9 $. Sie zahlen
+einmal. Es gibt kein Abo, und Credits verfallen nie.
+
+## Was einen Credit kostet
+
+| Posten | Credits |
+| ------ | ------- |
+| Adresse mit gültiger Syntax: `send`, `hold` oder `kill` | 1 |
+| Adresse mit Syntaxfehler | 0 |
+| Dieselbe Adresse noch einmal in einem Aufruf | 0 |
+| Adresse, deren Mailserver nicht erreichbar war | 1, in derselben Antwort erstattet |
+| Anfrage, die fehlschlägt | 0 |
+| DNS-Prüfung mit dem Kommandozeilen-Tool oder dem MCP-Server auf Ihrem Rechner | 0 |
+
+Jede Antwort von `POST /v1/verify` enthält `credits_used` (nach der Erstattung) und `credits_left`.
+
+Ein `hold` kostet einen Credit, weil der Mailserver gefragt wurde und geantwortet hat. Die einzige Ausnahme ist ein
+Server, der nicht erreichbar war: `checks.smtp` ist dann `unreachable`.
+
+## Die kostenlosen Prüfungen
+
+Ein neues Konto bekommt 100 Credits: einmal pro IP-Adresse in 30 Tagen und einmal pro Firmendomain. Ein
+Konto, das sie nicht bekommt, beginnt bei 0 und funktioniert nach einem Kauf genauso.
+
+## Bei null
+
+Ein Aufruf, der mehr Credits braucht, als Sie haben, wird als Ganzes abgelehnt. Es wird nichts berechnet:
+
+```json
+{
+  "error": "insufficient_credits",
+  "message": "This call needs 100 credits and the key has 40.",
+  "credits_left": 40,
+  "needed": 100,
+  "checkout_url": "https://api.mxprobe.dev/v1/buy/...",
+  "checkout_hint": "..."
+}
+```
+
+`checkout_url` ist der Zahlungslink des Schlüssels. Ein Mensch öffnet ihn und bezahlt. Der Link läuft nie ab,
+und er verrät den Schlüssel nicht.
+
+Sie bekommen eine E-Mail, wenn das Guthaben unter 20 fällt.
+
+## Credits kaufen
+
+| Weg | Hinweise |
+| --- | -------- |
+| [Dashboard](/dashboard/billing) | wählen Sie 1, 5, 10 oder 50 Pakete |
+| `npx mxprobe buy --packs 2` | gibt einen Link aus |
+| `POST /v1/credits/checkout {"packs": 2}` | liefert einen Link; 1 bis 100 Pakete |
+| `GET /v1/buy/{token}?packs=2` | der Zahlungslink des Schlüssels, `buy_url` beim Guthaben |
+
+Die Zahlung läuft über Stripe. Die Credits landen auf dem Konto, sobald Stripe die Zahlung bestätigt, meist in
+Sekunden, und Sie bekommen eine Bestätigung per E-Mail.
+
+## Erstattungen
+
+Nicht verbrauchte Credits aus einem Paket, das in den letzten 14 Tagen gekauft wurde, werden auf Anfrage an
+[hello@mxprobe.dev](mailto:hello@mxprobe.dev) erstattet. Verbrauchte Credits werden nicht erstattet.
+
+## Rate-Limits [#rate-limits]
+
+| Aufruf | Limit |
+| ------ | ----- |
+| `POST /v1/verify` | 60 Prüfungen pro Minute für ein Konto, bis zu 100 auf einmal |
+| `POST /v1/signup` | 10 Anfragen pro Stunde und 3 neue Konten pro Tag für jede IP-Adresse |
+| `POST /v1/login` | ein Code pro Minute, 5 Codes pro Stunde |
+| `GET /v1/buy/{token}` | 10 pro Stunde für jede IP-Adresse |
+
+Über einem Limit ist die Antwort `429` mit `retry_after_seconds` und einem Header `Retry-After`.
+[Batch-Prüfungen](/docs/batch) zeigt, wie Sie eine lange Liste prüfen.

@@ -1,0 +1,36 @@
+---
+title: Versionamento
+description: O que pode mudar dentro da v1 e o que acontece antes que algo seja removido.
+---
+
+A versão principal está no caminho. Todo endpoint começa com `/v1/`, exceto `GET /` e `GET /status`.
+Não há header de versão nem data para definir.
+
+## O que pode mudar dentro da v1
+
+Dentro de uma versão principal, nós só adicionamos.
+
+| Mudança | Acontece dentro de `/v1/` |
+| --- | --- |
+| Um novo endpoint | sim |
+| Um novo campo opcional em uma requisição | sim |
+| Um novo campo em uma resposta | sim |
+| Um novo código de erro ou um novo valor de `provider` | sim |
+| Outro texto em `reason` ou `message` | sim |
+| Um novo valor de `action` | não |
+| Um campo removido ou renomeado | não |
+| O tipo de um campo alterado | não |
+| Um campo opcional que passa a ser obrigatório | não |
+
+**Ignore o que você não conhece.** Um novo campo não é uma breaking change. Se você valida as respostas com um
+schema estrito, permita campos desconhecidos.
+
+## Antes que algo seja removido
+
+Uma mudança que quebraria um cliente abre a `/v2/`. Se um endpoint precisar sair ou se o preço subir, você
+recebe um e-mail com pelo menos 30 dias de antecedência. Os créditos que você comprou mantêm o seu valor em créditos.
+
+## O contrato legível por máquina
+
+[openapi.json](https://mxprobe.dev/openapi.json) é o contrato, em OpenAPI 3.1. Gere clientes a partir dele.
+`GET /v1/health` retorna a versão do servidor.

@@ -1,0 +1,50 @@
+---
+title: Fehler
+description: Statuscodes, Fehlercodes und was zu tun ist.
+---
+
+Fehler sind JSON mit einem stabilen `error` und einer `message` für einen Menschen. Kein Fehler wird berechnet.
+
+```json
+{
+  "error": "rate_limited",
+  "message": "60 checks a minute per account",
+  "retry_after_seconds": 42
+}
+```
+
+Werten Sie `error` aus, nie `message`. Der Code ändert sich nicht; der Text kann sich ändern.
+
+| Status | Code | Bedeutung | Was zu tun ist |
+| ------ | ---- | --------- | -------------- |
+| 400 | `invalid_json` | der Body ist kein JSON | die Anfrage korrigieren |
+| 400 | `no_emails` | kein `emails` oder `email` im Body | die Anfrage korrigieren |
+| 400 | `too_many_emails` | mehr Adressen als `max` | Gruppen von 100 senden |
+| 400 | `invalid_emails` | ein Eintrag ist kein Text | die Anfrage korrigieren |
+| 400 | `invalid_email` | Registrierung oder Anmeldung mit einer ungültigen Adresse | die Adresse korrigieren |
+| 401 | `missing_api_key` | kein Schlüssel | den Header prüfen |
+| 401 | `invalid_api_key` | den Schlüssel gibt es nicht | den Schlüssel prüfen |
+| 402 | `insufficient_credits` | der Aufruf braucht mehr Credits, als Sie haben | `checkout_url` einem Menschen zeigen |
+| 403 | `key_revoked` | der Schlüssel wurde widerrufen | im Dashboard einen neuen Schlüssel erstellen |
+| 403 | `sign_in_required` | das kann nur eine angemeldete Person, kein Schlüssel | das Dashboard nutzen |
+| 404 | `unknown_link` | den Zahlungslink gibt es nicht | einen neuen von `GET /v1/balance` holen |
+| 409 | `already_registered` | die Adresse hat schon ein Konto | anmelden und einen Schlüssel erstellen |
+| 409 | `unconfirmed_key` | der Inhaber hat noch nicht gesagt, dass dieser Schlüssel ihm gehört | der Inhaber öffnet die [Seite API-Schlüssel](/dashboard/keys) |
+| 409 | `too_many_keys` | das Konto hat 10 Schlüssel | einen widerrufen |
+| 413 | `body_too_large` | der Body ist größer als 64 KB | weniger Adressen senden |
+| 422 | `disposable_domain` | Registrierung mit einer Wegwerfadresse | eine Adresse verwenden, die Sie behalten |
+| 422 | `undeliverable_email` | Registrierung mit einer Adresse, die keine E-Mails empfangen kann | die Adresse korrigieren |
+| 429 | `rate_limited` | über einem [Rate-Limit](/docs/credits#rate-limits) | `retry_after_seconds` abwarten |
+| 429 | `too_many_signups` | heute zu viele neue Konten von dieser IP-Adresse | morgen erneut versuchen |
+| 503 | `payments_not_configured` | Zahlungen sind ausgeschaltet | später erneut versuchen |
+| 503 | `mail_failed` | der Anmeldecode konnte nicht gesendet werden | erneut versuchen |
+
+## Wann Sie es erneut versuchen sollten
+
+- `429`: Warten Sie `retry_after_seconds` ab und senden Sie dieselbe Anfrage noch einmal. Der Header `Retry-After` hat
+  dieselbe Zahl.
+- `5xx` oder keine Antwort: Versuchen Sie es bis zu dreimal, nach 2, 4 und 8 Sekunden.
+- Andere `4xx`: Versuchen Sie es nicht erneut. Dieselbe Anfrage ergibt dieselbe Antwort.
+
+Eine Adresse, die nicht geprüft werden kann, ist kein Fehler. Die Anfrage ist `200`, und das Ergebnis dieser Adresse
+ist `hold` mit der Begründung.

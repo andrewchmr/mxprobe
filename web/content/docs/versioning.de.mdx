@@ -1,0 +1,36 @@
+---
+title: Versionierung
+description: Was sich innerhalb von v1 ändern kann und was passiert, bevor etwas entfernt wird.
+---
+
+Die Hauptversion steht im Pfad. Jeder Endpunkt beginnt mit `/v1/`, außer `GET /` und `GET /status`.
+Es gibt keinen Versions-Header und kein Datum, das Sie setzen müssten.
+
+## Was sich innerhalb von v1 ändern kann
+
+Innerhalb einer Hauptversion fügen wir nur hinzu.
+
+| Änderung | Erfolgt innerhalb von `/v1/` |
+| -------- | ---------------------------- |
+| Ein neuer Endpunkt | ja |
+| Ein neues optionales Feld in einer Anfrage | ja |
+| Ein neues Feld in einer Antwort | ja |
+| Ein neuer Fehlercode oder ein neuer Wert von `provider` | ja |
+| Ein anderer Text in `reason` oder `message` | ja |
+| Ein neuer Wert von `action` | nein |
+| Ein Feld wird entfernt oder umbenannt | nein |
+| Der Typ eines Felds ändert sich | nein |
+| Ein optionales Feld wird zum Pflichtfeld | nein |
+
+**Ignorieren Sie, was Sie nicht kennen.** Ein neues Feld ist keine inkompatible Änderung. Wenn Sie Antworten mit einem
+strikten Schema prüfen, erlauben Sie unbekannte Felder.
+
+## Bevor etwas entfernt wird
+
+Eine Änderung, mit der ein bestehender Aufruf nicht mehr funktionieren würde, eröffnet `/v2/`. Wenn ein Endpunkt wegfallen muss oder der Preis steigt, bekommen
+Sie mindestens 30 Tage vorher eine E-Mail. Credits, die Sie gekauft haben, behalten ihren Wert in Credits.
+
+## Der maschinenlesbare Vertrag
+
+[openapi.json](https://mxprobe.dev/openapi.json) ist der Vertrag, in OpenAPI 3.1. Erzeugen Sie Clients daraus.
+`GET /v1/health` liefert die Version des Servers.

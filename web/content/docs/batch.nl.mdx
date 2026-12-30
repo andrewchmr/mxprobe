@@ -1,0 +1,68 @@
+---
+title: Batchchecks
+description: Controleer tot 100 e-mailadressen in één call, en een lange lijst met een eenvoudige lus.
+---
+
+`POST /v1/verify` accepteert 1 tot 100 adressen:
+
+```bash
+curl https://api.mxprobe.dev/v1/verify \
+  -H "Authorization: Bearer <your key>" \
+  -H "Content-Type: application/json" \
+  -d '{"emails": ["anna@example.com", "ben@example.org", "not an address"]}'
+```
+
+`{"email": "anna@example.com"}` werkt voor één adres.
+
+## Regels
+
+- Maximaal 100 adressen in een call. Meer geeft `400 too_many_emails`. De body mag 64 KB groot zijn.
+- Hetzelfde adres twee keer in een call wordt één keer gecontroleerd en afgerekend. Je krijgt er één
+  resultaat voor, dus koppel de resultaten op `email`, niet op positie.
+- Een adres met een syntaxfout geeft een normaal resultaat: `kill`, en er wordt niets afgerekend.
+- Een call wordt als geheel afgerekend. Zijn er niet genoeg credits voor de hele call, dan wordt er
+  niets gecontroleerd en niets afgerekend.
+- `summary` telt de acties: `{"send": 1, "hold": 0, "kill": 1, "total": 2}`.
+
+## Een lange lijst
+
+Een account heeft 60 checks per minuut, met maximaal 100 tegelijk. De eerste call kan dus 100
+adressen bevatten, en de volgende moet wachten. Krijg je `429`, wacht dan `retry_after_seconds` en
+stuur dezelfde call opnieuw. Een geweigerde call kost niets.
+
+```js
+const KEY = process.env.MXPROBE_API_KEY;
+
+async function verifyList(emails) {
+  const results = [];
+  for (let i = 0; i < emails.length; ) {
+    const res = await fetch('https://api.mxprobe.dev/v1/verify', {
+      method: 'POST',
+      headers: { authorization: `Bearer ${KEY}`, 'content-type': 'application/json' },
+      body: JSON.stringify({ emails: emails.slice(i, i + 100) }),
+    });
+    const body = await res.json();
+    if (res.status === 429) {
+      await new Promise((r) => setTimeout(r, body.retry_after_seconds * 1000));
+      continue;
+    }
+    if (!res.ok) throw new Error(`${body.error}: ${body.message}`);
+    results.push(...body.results);
+    i += 100;
+  }
+  return results;
+}
+```
+
+| Adressen | Tijd | Prijs |
+| --- | --- | --- |
+| 1.000 | 17 minuten | binnen één pakket van US$ 9 |
+| 10.000 | minder dan 3 uur | US$ 9 |
+| 100.000 | 28 uur | US$ 90 |
+
+Schrijf naar [hello@mxprobe.dev](mailto:hello@mxprobe.dev) als je een hogere limiet nodig hebt.
+
+## Credits besparen
+
+Verwijder eerst de dode domeinen. `npx mxprobe check --file list.txt` doet dat op je eigen machine,
+zonder key en zonder kosten. Zie [CLI en Node](/docs/cli).

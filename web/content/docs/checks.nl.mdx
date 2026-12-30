@@ -1,0 +1,52 @@
+---
+title: Checks
+description: De twee stappen achter een verdict, en elk veld in checks.
+---
+
+## Twee stappen
+
+1. **DNS.** Bestaat het domein, en heeft het een mailserver? Deze stap vindt op zichzelf al elk domein
+   dat geen mail kan ontvangen.
+2. **De mailboxprobe.** Onze server maakt verbinding met de mailserver van het domein, noemt het adres
+   als ontvanger, leest het antwoord en verbreekt de verbinding voordat er een bericht wordt
+   verstuurd. De probe vraagt ook naar een willekeurige mailbox, om catch-all-domeinen te vinden.
+
+De gehoste API doet beide. De [commandlinetool](/docs/cli) en de [lokale MCP-server](/docs/mcp#on-your-machine) doen de
+eerste stap gratis op je eigen machine, en sturen alleen de adressen die deze stap doorstaan naar de
+API.
+
+## De velden
+
+| Veld | Waarde | Betekenis |
+| --- | --- | --- |
+| `syntax` | true of false | het adres heeft een geldige vorm |
+| `mx` | tekst of null | de mailserver die is bevraagd; null als er geen is |
+| `provider` | tekst of null | wie de mailserver beheert, afgeleid van de naam; null als dat niet bekend is |
+| `smtp` | tekst | het resultaat van de mailboxprobe, zie hieronder |
+| `catch_all` | true, false, null | het domein accepteert elke mailbox; null als dat niet is getest |
+
+### smtp
+
+| Waarde | Betekenis |
+| --- | --- |
+| `skipped` | de eerste stap gaf het antwoord al, of alleen de gratis DNS-check is uitgevoerd |
+| `accepted` | de server heeft het adres geaccepteerd |
+| `rejected` | de server zei dat de mailbox niet bestaat of is uitgeschakeld |
+| `refused` | de server weigerde de probe, bijvoorbeeld door een blocklist; dit gaat niet over de mailbox |
+| `deferred` | de server vroeg om het later te proberen |
+| `unreachable` | geen verbinding; de credit wordt terugbetaald |
+| `dropped` | de server verbrak de verbinding tijdens de probe |
+
+### provider
+
+`gmail`, `google_workspace`, `microsoft_365`, `outlook`, `yahoo`, `icloud`, `mailru`, `yandex`,
+`zoho`, `proton`, `fastmail`, `privateemail`, `godaddy`, of een securitygateway: `proofpoint`,
+`mimecast`, `barracuda`, `cisco`.
+
+De provider is alleen informatie en verandert het verdict nooit. Hij helpt je om een `hold` af te
+wegen: een securitygateway accepteert vaak elk adres en beslist later.
+
+## Wat we bewaren
+
+De adressen en resultaten staan 24 uur in een log voor debugging en worden daarna verwijderd. Alleen
+de mailserver van het adres ziet het adres. Meer hierover staat in het [privacybeleid](/privacy).

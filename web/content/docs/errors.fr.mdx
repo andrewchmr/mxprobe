@@ -1,0 +1,50 @@
+---
+title: Erreurs
+description: Codes de statut, codes d’erreur et ce qu’il faut faire.
+---
+
+Les erreurs sont en JSON, avec un `error` stable et un `message` destiné à une personne. Aucune erreur n’est facturée.
+
+```json
+{
+  "error": "rate_limited",
+  "message": "60 checks a minute per account",
+  "retry_after_seconds": 42
+}
+```
+
+Fondez votre code sur `error`, jamais sur `message`. Le code d’erreur ne change pas ; le message peut changer.
+
+| Statut | Code | Signification | Que faire |
+| --- | --- | --- | --- |
+| 400 | `invalid_json` | le corps n’est pas du JSON | corriger la requête |
+| 400 | `no_emails` | pas de `emails` ni de `email` dans le corps | corriger la requête |
+| 400 | `too_many_emails` | plus d’adresses que `max` | envoyer des groupes de 100 |
+| 400 | `invalid_emails` | une entrée n’est pas du texte | corriger la requête |
+| 400 | `invalid_email` | inscription ou connexion avec une adresse non valide | corriger l’adresse |
+| 401 | `missing_api_key` | pas de clé | vérifier l’en-tête |
+| 401 | `invalid_api_key` | la clé n’existe pas | vérifier la clé |
+| 402 | `insufficient_credits` | l’appel demande plus de crédits que vous n’en avez | montrer `checkout_url` à une personne |
+| 403 | `key_revoked` | la clé a été révoquée | créer une nouvelle clé dans le tableau de bord |
+| 403 | `sign_in_required` | seule une personne connectée peut faire cela, pas une clé | utiliser le tableau de bord |
+| 404 | `unknown_link` | le lien de paiement n’existe pas | en obtenir un nouveau avec `GET /v1/balance` |
+| 409 | `already_registered` | l’adresse a déjà un compte | se connecter et créer une clé |
+| 409 | `unconfirmed_key` | le propriétaire n’a pas encore dit que cette clé est la sienne | le propriétaire ouvre la [page des clés](/dashboard/keys) |
+| 409 | `too_many_keys` | le compte a 10 clés | en révoquer une |
+| 413 | `body_too_large` | le corps fait plus de 64 Ko | envoyer moins d’adresses |
+| 422 | `disposable_domain` | inscription avec une adresse jetable | utiliser une adresse que vous conservez |
+| 422 | `undeliverable_email` | inscription avec une adresse qui ne peut pas recevoir d’e-mails | corriger l’adresse |
+| 429 | `rate_limited` | au-delà d’une [limite de débit](/docs/credits#rate-limits) | attendre la durée de `retry_after_seconds` |
+| 429 | `too_many_signups` | trop de nouveaux comptes depuis cette adresse IP aujourd’hui | réessayer demain |
+| 503 | `payments_not_configured` | les paiements sont désactivés | réessayer plus tard |
+| 503 | `mail_failed` | le code de connexion n’a pas pu être envoyé | réessayer |
+
+## Quand réessayer
+
+- `429` : attendez la durée indiquée dans `retry_after_seconds`, puis renvoyez la même requête. L’en-tête
+  `Retry-After` contient le même nombre.
+- `5xx` ou pas de réponse : réessayez jusqu’à trois fois, après 2, 4 et 8 secondes.
+- Autres `4xx` : ne réessayez pas. La même requête donne la même réponse.
+
+Une adresse qui ne peut pas être vérifiée n’est pas une erreur. La requête renvoie `200`, et le résultat de cette
+adresse est `hold` avec la raison.

@@ -1,0 +1,48 @@
+---
+title: 错误
+description: 状态码、错误代码及处理方法。
+---
+
+错误以 JSON 返回，包含稳定的 `error` 和供人阅读的 `message`。任何错误都不收费。
+
+```json
+{
+  "error": "rate_limited",
+  "message": "60 checks a minute per account",
+  "retry_after_seconds": 42
+}
+```
+
+请根据 `error` 判断，切勿根据 `message` 判断。代码不会改变；消息可能会改变。
+
+| 状态码 | 代码 | 含义 | 处理方法 |
+|---|---|---|---|
+| 400 | `invalid_json` | 请求正文不是 JSON | 修正请求 |
+| 400 | `no_emails` | 请求正文中没有 `emails` 或 `email` | 修正请求 |
+| 400 | `too_many_emails` | 地址数量超过 `max` | 每 100 个一组发送 |
+| 400 | `invalid_emails` | 某个条目不是文本 | 修正请求 |
+| 400 | `invalid_email` | 注册或登录时使用了无效的地址 | 更正地址 |
+| 401 | `missing_api_key` | 没有密钥 | 检查请求头 |
+| 401 | `invalid_api_key` | 密钥不存在 | 检查密钥 |
+| 402 | `insufficient_credits` | 调用所需的积分超过您的余额 | 向人展示 `checkout_url` |
+| 403 | `key_revoked` | 密钥已被撤销 | 在控制台中创建新密钥 |
+| 403 | `sign_in_required` | 只有已登录的人可以执行此操作，密钥不可以 | 使用控制台 |
+| 404 | `unknown_link` | 付款链接不存在 | 从 `GET /v1/balance` 获取新链接 |
+| 409 | `already_registered` | 该地址已有账户 | 登录并创建密钥 |
+| 409 | `unconfirmed_key` | 所有者尚未确认该密钥属于自己 | 由所有者打开[密钥页面](/dashboard/keys) |
+| 409 | `too_many_keys` | 账户已有 10 个密钥 | 撤销一个 |
+| 413 | `body_too_large` | 请求正文超过 64 KB | 减少发送的地址 |
+| 422 | `disposable_domain` | 使用一次性邮箱地址注册 | 使用长期有效的邮箱地址 |
+| 422 | `undeliverable_email` | 使用无法接收邮件的地址注册 | 更正地址 |
+| 429 | `rate_limited` | 超出[速率限制](/docs/credits#rate-limits) | 等待 `retry_after_seconds` 秒 |
+| 429 | `too_many_signups` | 今天从此 IP 地址创建的新账户过多 | 明天再试 |
+| 503 | `payments_not_configured` | 付款功能已关闭 | 稍后再试 |
+| 503 | `mail_failed` | 无法发送登录验证码 | 重试 |
+
+## 何时重试
+
+- `429`：等待 `retry_after_seconds` 秒，然后再次发送同样的请求。`Retry-After` 响应头包含相同的数字。
+- `5xx` 或没有响应：最多重试三次，分别间隔 2、4、8 秒。
+- 其他 `4xx`：不要重试。同样的请求会得到同样的响应。
+
+无法检测的地址不是错误。请求返回 `200`，该地址的结果为 `hold`，并附上原因。

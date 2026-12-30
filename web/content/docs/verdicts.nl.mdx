@@ -1,0 +1,54 @@
+---
+title: Verdicts
+description: Wat send, hold en kill betekenen, en welke antwoorden ertoe leiden.
+---
+
+Elk resultaat heeft een `action`, een `verdict` en een `reason`. `action` is de instructie. `verdict`
+zegt hetzelfde als kwaliteitswoord: `send` is `OK`, `hold` is `WEAK`, `kill` is `DEAD`. Gebruik wat je
+het prettigst vindt. `reason` is één zin voor een mens of voor een log. Parse die niet: de tekst kan
+veranderen.
+
+## send
+
+De mailserver heeft de mailbox geaccepteerd, en weigerde een willekeurige mailbox op hetzelfde
+domein. De server controleert zijn mailboxen dus echt, en deze bestaat.
+
+## hold
+
+Er is geen bewijs, in geen van beide richtingen. `reason` en `checks` zeggen waarom:
+
+| Wat er gebeurde | In `checks` |
+| --- | --- |
+| Het domein accepteert elk adres (catch-all) | `catch_all: true` |
+| Het domein stuurt mail alleen door naar een ander adres | `reason` noemt de doorstuurdienst |
+| De server weigerde onze probe, niet de mailbox | `smtp: "refused"` |
+| De server vroeg om later terug te komen (greylisting) | `smtp: "deferred"` |
+| De server verbrak de verbinding | `smtp: "dropped"` |
+| Geen enkele server van het domein was bereikbaar | `smtp: "unreachable"`, terugbetaald |
+| De server accepteerde het adres, maar de test op catch-all kon niet worden uitgevoerd | `catch_all: null` |
+
+Wat je met een `hold` doet, hangt af van je risico:
+
+- **Een registratieformulier:** accepteer het adres en stuur je bevestigingsmail.
+- **Cold outreach:** verstuur in kleine groepen en let op de bounces, of gebruik een ander kanaal.
+- **`deferred`:** controleer het adres na een uur opnieuw.
+
+## kill
+
+Er is bewijs dat mail niet kan aankomen:
+
+- het adres heeft een syntaxfout, of
+- het domein bestaat niet of heeft geen mailserver, of
+- de mailserver zei dat deze mailbox niet bestaat of is uitgeschakeld.
+
+## Een weigering is geen kill
+
+Veel servers weigeren een onbekende computer. Dat zegt niets over de mailbox, dus het is een `hold`.
+Alleen een antwoord dat de mailbox noemt, leidt tot een `kill`. Deze regel houdt echte mensen op je
+lijst.
+
+## Wat geen enkele check je kan vertellen
+
+- Of één bepaalde mailbox op een catch-all-domein bestaat.
+- Of een server het adres nu accepteert en later een bounce stuurt. Sommige doen dat.
+- Of de persoon de mailbox leest, of je bericht wil ontvangen.

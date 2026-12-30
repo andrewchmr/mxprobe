@@ -52,7 +52,7 @@ export const ui = {
     points: [
       {
         title: 'An instruction, not a score',
-        text: 'Each address gets `send`, `hold` or `kill`, and one sentence with the reason. A `kill` needs proof: no mail server, or the server says that the mailbox does not exist. All rules are in [the docs](/docs/verdicts).',
+        text: 'Each address gets `send`, `hold` or `kill`, and one sentence with the reason. A `kill` needs proof: a syntax error, no mail server, or the server says that the mailbox does not exist. All rules are in [the docs](/docs/verdicts).',
       },
       {
         title: 'Credits that do not punish',
@@ -118,7 +118,7 @@ export const ui = {
     },
     {
       q: 'How do I use it from an agent?',
-      a: 'Connect the hosted MCP server: `claude mcp add --transport http mxprobe https://api.mxprobe.dev/mcp`. You sign in and allow the connection in your browser; there is no key to copy. It also works in Claude.ai, ChatGPT, Cursor and Codex. The same package runs on your machine with `npx mxprobe mcp`, and an agent can get its own API key with one call to `POST /v1/signup`.',
+      a: 'Connect the hosted MCP server: `claude mcp add --transport http mxprobe https://api.mxprobe.dev/mcp`. You sign in and allow the connection in your browser; there is no key to copy. It also works in Claude.ai, ChatGPT, Cursor and Codex. The same tools also run on your machine with `npx mxprobe mcp`, and an agent can get its own API key with one call to `POST /v1/signup`.',
     },
     {
       q: 'Can an agent pay?',

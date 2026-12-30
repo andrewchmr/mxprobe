@@ -1,0 +1,52 @@
+---
+title: Vereditos
+description: O que significam send, hold e kill, e quais respostas levam a eles.
+---
+
+Cada resultado tem uma `action`, um `verdict` e um `reason`. `action` é a instrução. `verdict` diz
+o mesmo com uma palavra de qualidade: `send` é `OK`, `hold` é `WEAK`, `kill` é `DEAD`. Use o que você
+preferir. `reason` é uma frase para uma pessoa ou para um log. Não faça parse dela: o texto pode mudar.
+
+## send
+
+O servidor de e-mail aceitou a caixa de e-mail e recusou uma caixa aleatória no mesmo domínio. Portanto, ele
+verifica as caixas de e-mail, e esta existe.
+
+## hold
+
+Não há prova em nenhum dos dois sentidos. `reason` e `checks` dizem por quê:
+
+| O que aconteceu | Em `checks` |
+| --- | --- |
+| O domínio aceita todos os endereços (catch-all) | `catch_all: true` |
+| O domínio só encaminha os e-mails para outro endereço | `reason` informa o serviço de encaminhamento |
+| O servidor recusou a nossa sonda, não a caixa de e-mail | `smtp: "refused"` |
+| O servidor pediu para voltar mais tarde (greylisting) | `smtp: "deferred"` |
+| O servidor fechou a conexão | `smtp: "dropped"` |
+| Todos os servidores do domínio estavam inacessíveis | `smtp: "unreachable"`, reembolsado |
+| O servidor aceitou, mas o teste de catch-all não pôde ser feito | `catch_all: null` |
+
+O que fazer com um `hold` depende do seu risco:
+
+- **Um formulário de cadastro:** aceite o endereço e envie o seu e-mail de confirmação.
+- **Prospecção por e-mail:** envie em grupos pequenos e observe os bounces, ou use outro canal.
+- **`deferred`:** verifique de novo depois de uma hora.
+
+## kill
+
+Há prova de que o e-mail não pode chegar:
+
+- o endereço tem um erro de sintaxe, ou
+- o domínio não existe ou não tem servidor de e-mail, ou
+- o servidor de e-mail disse que esta caixa de e-mail não existe ou está desativada.
+
+## Uma recusa não é um kill
+
+Muitos servidores recusam um computador desconhecido. Isso não diz nada sobre a caixa de e-mail, então é um `hold`.
+Só uma resposta que se refere à caixa de e-mail gera um `kill`. Esta regra mantém pessoas reais na sua lista.
+
+## O que nenhuma verificação consegue dizer
+
+- Se uma caixa de e-mail específica existe em um domínio catch-all.
+- Se um servidor aceita o endereço agora e envia um bounce depois. Alguns fazem isso.
+- Se a pessoa lê a caixa de e-mail ou quer a sua mensagem.

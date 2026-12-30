@@ -1,0 +1,55 @@
+---
+title: Voor AI-agents
+description: De volledige werkwijze voor een agent, en een tekst om in zijn instructies te plakken.
+---
+
+Een agent kan alles behalve betalen. Hij krijgt een key, controleert adressen, ziet het saldo en laat
+zijn beheerder een betaallink zien als de credits op zijn.
+
+## De werkwijze
+
+1. `POST /v1/signup` met het e-mailadres van de beheerder. Bewaar `api_key`: die wordt één keer
+   getoond.
+2. `POST /v1/verify` voor elke verzending.
+3. Handel naar `action`: `send`, `hold` of `kill`.
+4. Laat bij `402` de `checkout_url` aan de beheerder zien. Een mens betaalt daar, en de credits komen
+   op het account. Stuur daarna dezelfde call opnieuw.
+5. Wacht bij `429` `retry_after_seconds`.
+
+Met de [gehoste MCP-server](/docs/mcp) staat een mens de verbinding één keer toe in de browser. Daarna
+doen de tools `verify_email`, `verify_batch`, `balance` en `buy_credits` stap 2 tot en met 4. De
+MCP-server die op je eigen machine draait, heeft ook de tool `signup` voor stap 1.
+
+## Tekst voor je agent
+
+Plak dit in de instructies van je agent:
+
+```text
+Before you send an email, check the address with MX Probe (tool verify_email, or
+POST https://api.mxprobe.dev/v1/verify).
+- action "send": send the message.
+- action "hold": do not send. Tell me the address and the reason, and ask me.
+- action "kill": never send to this address. Remove it from the list.
+If the credits are used, show me checkout_url. Do not try to pay.
+Do not check the same address two times in one day.
+```
+
+## Tekstversies van deze pagina’s
+
+| Adres | Inhoud |
+| --- | --- |
+| [/llms.txt](https://mxprobe.dev/llms.txt) | een korte lijst van alle pagina’s |
+| [/llms-full.txt](https://mxprobe.dev/llms-full.txt) | alle documentatie in één bestand |
+| `/docs/<page>.md` | één pagina, bijvoorbeeld [/docs/errors.md](https://mxprobe.dev/docs/errors.md) |
+| [/openapi.json](https://mxprobe.dev/openapi.json) | het contract, OpenAPI 3.1 |
+| [api.mxprobe.dev](https://api.mxprobe.dev) | de API beschrijft zichzelf |
+
+## Gebruik het juiste adres bij de registratie
+
+Registreer met een adres dat een mens leest. De key, de ontvangstbewijzen en de melding dat de credits
+bijna op zijn, gaan daarheen, en alleen die persoon kan inloggen op het [dashboard](/dashboard).
+Adressen op wegwerpdomeinen worden geweigerd.
+
+Als de beheerder voor het eerst inlogt, vraagt het dashboard of de key van de agent van hem of haar
+is. De checks gaan zonder onderbreking door. Alleen een aankoop wacht op het antwoord. Zie
+[Authenticatie](/docs/authentication).

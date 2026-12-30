@@ -1,0 +1,84 @@
+---
+title: 快速入门
+description: 两分钟完成第一次邮箱检测。
+---
+
+MX Probe 是一个 HTTP API，可告诉您某个邮箱地址能否接收邮件。每个地址都会得到一条指令：`send`、`hold` 或 `kill`，并用一句话说明原因。1 个积分对应检测一个地址。失败的请求不收费。探测绝不会发送邮件。
+
+## 1. 获取密钥
+
+在 [mxprobe.dev/dashboard](https://mxprobe.dev/dashboard) 使用您的邮箱登录。无需密码：您会通过邮件收到一个 8 位验证码。在那里创建密钥。新账户带有 100 次免费检测。
+
+对于 Claude、ChatGPT、Cursor 或其他 MCP 客户端，您不需要密钥：连接[托管的 MCP 服务器](/docs/mcp)，它会让您登录。
+
+智能体可以通过一次调用获取密钥。密钥包含在响应中，也会通过邮件发送到该地址：
+
+```bash
+curl https://api.mxprobe.dev/v1/signup \
+  -H "Content-Type: application/json" \
+  -d '{"email": "you@company.com"}'
+```
+
+## 2. 检测地址
+
+在 `Authorization` 请求头中发送密钥。
+
+```bash
+curl https://api.mxprobe.dev/v1/verify \
+  -H "Authorization: Bearer <your key>" \
+  -H "Content-Type: application/json" \
+  -d '{"emails": ["hello@example.com"]}'
+```
+
+```json
+{
+  "results": [
+    {
+      "email": "hello@example.com",
+      "action": "send",
+      "verdict": "OK",
+      "reason": "mailbox accepted by aspmx.l.google.com",
+      "checks": {
+        "syntax": true,
+        "mx": "aspmx.l.google.com",
+        "provider": "google_workspace",
+        "smtp": "accepted",
+        "catch_all": false
+      }
+    }
+  ],
+  "summary": { "send": 1, "hold": 0, "kill": 0, "total": 1 },
+  "credits_used": 1,
+  "credits_left": 99
+}
+```
+
+## 3. 根据结果操作
+
+| 操作 | 处理方法 |
+|---|---|
+| `send` | 发送。邮件服务器接受了该邮箱。 |
+| `hold` | 结果不确定。只有在您能接受退信时才发送。 |
+| `kill` | 绝不发送。该域名没有邮件服务器，或该邮箱不存在。 |
+
+完整规则见[判定](/docs/verdicts)。
+
+## 接口
+
+| 接口 | 作用 | 积分 |
+|---|---|---|
+| `POST /v1/verify` | 检测最多 100 个地址 | 每个地址 1 |
+| `POST /v1/signup` | 创建账户和密钥 | 0 |
+| `GET /v1/balance` | 剩余积分和您的付款链接 | 0 |
+| `POST /v1/credits/checkout` | 用于购买 1 至 100 个积分包的链接 | 0 |
+| `GET /status` | API 和邮箱探测的实时状态，无需密钥 | 0 |
+
+每天的检测次数、购买记录和密钥都在[控制台](/dashboard)中。
+
+所有参数和响应见 [API 参考](/reference)，供工具使用的版本见 [openapi.json](https://mxprobe.dev/openapi.json)。
+
+## 下一步
+
+- 在智能体中使用：[MCP 服务器](/docs/mcp)和[智能体指南](/docs/agents)
+- 检测列表：[批量检测](/docs/batch)
+- 在 shell 或 Node 中使用：[CLI 和 Node](/docs/cli)

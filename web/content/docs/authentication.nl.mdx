@@ -1,0 +1,67 @@
+---
+title: Authenticatie
+description: API-keys, inloggen en hoe je een key vervangt.
+---
+
+Stuur je API-key mee met elke request:
+
+```http
+Authorization: Bearer mxp_0123456789abcdef0123456789abcdef
+```
+
+De header `X-API-Key: mxp_...` werkt ook. Een key begint met `mxp_` en heeft daarna 32 tekens.
+Bewaar hem op je server: een key in een webpagina of in een app is voor iedereen zichtbaar.
+
+## Een key krijgen
+
+| Manier | Geschikt voor |
+| --- | --- |
+| [Dashboard](/dashboard/keys) | een mens; maximaal 10 keys, elk met een naam |
+| Een app verbinden | Claude, ChatGPT, Cursor en andere [MCP-clients](/docs/mcp); de app krijgt een eigen key als je de verbinding toestaat |
+| `POST /v1/signup` | een agent of een script; één key, in het antwoord en per mail |
+| `npx mxprobe signup you@company.com` | de commandlinetool en de MCP-server; bewaart de key daar |
+
+De volledige key wordt één keer getoond. We bewaren alleen een hash, dus we kunnen de key niet
+opnieuw tonen.
+
+`POST /v1/signup` werkt één keer per adres. Heeft het adres al een account, dan is het antwoord
+`409 already_registered`: log met dat adres in op het dashboard en maak een nieuwe key aan.
+
+## Inloggen op het dashboard
+
+Typ je e-mailadres, en je krijgt een code van 8 cijfers. De code werkt 10 minuten lang, één keer.
+Er is geen wachtwoord. Heeft het adres nog geen account, dan wordt er bij de eerste keer inloggen een
+aangemaakt.
+
+Toont de pagina “Doorgaan met Google”, dan kun je dat gebruiken in plaats van de code. Google geeft
+ons je e-mailadres door, en dat het van jou is; verder wordt er niets bewaard. Het account is
+hetzelfde: het hoort bij het e-mailadres.
+
+Je blijft in die browser maximaal 30 dagen ingelogd. “Uitloggen” beëindigt de sessie op de server.
+
+## Apps die je hebt verbonden
+
+Een app die je via [MCP](/docs/mcp) verbindt, krijgt een eigen API-key met de naam van de app. Je
+ziet die in de lijst met [API-keys](/dashboard/keys), met de dag waarop hij het laatst is gebruikt.
+Trek de key in om de toegang van de app te beëindigen. Hij stopt direct.
+
+## Keys die je niet zelf hebt aangemaakt
+
+Iedereen kan `POST /v1/signup` met jouw adres aanroepen. Wie die call heeft gedaan, heeft de key,
+maar alleen jij kunt inloggen. Als je voor het eerst inlogt, toont het dashboard zo’n key met de
+vraag “Is deze key van jou?”:
+
+- **Key behouden** als jij of je agent hem heeft aangemaakt.
+- **Key intrekken** als je hem niet kent. Hij stopt direct.
+
+Zolang je niet hebt geantwoord, kan er met die key geen betaling beginnen: de API antwoordt
+`409 unconfirmed_key`, en de betaallink van de key gaat naar het dashboard. Zo kan niemand jou laten
+betalen voor een key die hij of zij in handen heeft.
+
+## Een key vervangen
+
+1. Maak een nieuwe key aan in het [dashboard](/dashboard/keys).
+2. Zet hem in je programma.
+3. Kijk bij de oude key naar “Laatst gebruikt”, en trek hem in als hij niet meer wordt gebruikt.
+
+Alle keys van een account gebruiken één saldo. Een ingetrokken key krijgt `403 key_revoked`.

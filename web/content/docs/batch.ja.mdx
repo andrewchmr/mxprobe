@@ -1,0 +1,63 @@
+---
+title: 一括チェック
+description: 1 回の呼び出しで最大 100 件のアドレスを、長いリストは簡単なループでチェックします。
+---
+
+`POST /v1/verify` は、1 から 100 件のアドレスを受け取ります。
+
+```bash
+curl https://api.mxprobe.dev/v1/verify \
+  -H "Authorization: Bearer <your key>" \
+  -H "Content-Type: application/json" \
+  -d '{"emails": ["anna@example.com", "ben@example.org", "not an address"]}'
+```
+
+アドレスが 1 件の場合は `{"email": "anna@example.com"}` も使えます。
+
+## ルール
+
+- 1 回の呼び出しで送れるアドレスは最大 100 件です。それより多いと `400 too_many_emails` が返ります。本文は 64 KB までです。
+- 1 回の呼び出しに同じアドレスが 2 つある場合、チェックも課金も 1 回です。返る結果も 1 つなので、結果は位置ではなく `email` で照合してください。
+- 構文エラーのあるアドレスには通常の結果が返ります。`kill` で、課金はありません。
+- 課金は呼び出し全体に対して行います。全件分のクレジットがない場合は、何もチェックせず、課金もしません。
+- `summary` にはアクションごとの件数が入ります：`{"send": 1, "hold": 0, "kill": 1, "total": 2}`。
+
+## 長いリスト
+
+1 アカウントにつき毎分 60 回のチェックまで、一度に最大 100 回まで使えます。そのため、最初の呼び出しでは 100 件のアドレスを送れますが、次の呼び出しは待つことになります。`429` が返ったら、`retry_after_seconds` の時間だけ待ち、同じ呼び出しをもう一度送ってください。拒否された呼び出しは無料です。
+
+```js
+const KEY = process.env.MXPROBE_API_KEY;
+
+async function verifyList(emails) {
+  const results = [];
+  for (let i = 0; i < emails.length; ) {
+    const res = await fetch('https://api.mxprobe.dev/v1/verify', {
+      method: 'POST',
+      headers: { authorization: `Bearer ${KEY}`, 'content-type': 'application/json' },
+      body: JSON.stringify({ emails: emails.slice(i, i + 100) }),
+    });
+    const body = await res.json();
+    if (res.status === 429) {
+      await new Promise((r) => setTimeout(r, body.retry_after_seconds * 1000));
+      continue;
+    }
+    if (!res.ok) throw new Error(`${body.error}: ${body.message}`);
+    results.push(...body.results);
+    i += 100;
+  }
+  return results;
+}
+```
+
+| アドレス数 | 時間 | 価格 |
+| --- | --- | --- |
+| 1,000 | 17 分 | $9 のパック 1 つに収まる |
+| 10,000 | 3 時間未満 | $9 |
+| 100,000 | 28 時間 | $90 |
+
+制限の引き上げが必要な場合は、[hello@mxprobe.dev](mailto:hello@mxprobe.dev) までご連絡ください。
+
+## クレジットを節約する
+
+先に無効なドメインを取り除いてください。`npx mxprobe check --file list.txt` を使うと、お使いのマシンで、キーも料金もなしに実行できます。[CLI と Node](/docs/cli) をご覧ください。

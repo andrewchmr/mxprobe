@@ -1,0 +1,89 @@
+---
+title: CLI en Node
+description: Controleer e-mailadressen vanuit een shell of vanuit Node, met een gratis DNS-check op je eigen machine.
+---
+
+Het package `mxprobe` op npm bevat de commandlinetool, de [MCP-server](/docs/mcp) en een Node-client.
+Je hebt Node 20 of nieuwer nodig. De licentie is MIT, en de code staat op
+[GitHub](https://github.com/andrewchmr/mxprobe).
+
+## Commandline
+
+```bash
+npx mxprobe check hello@example.com ops@example.org
+```
+
+Dit is de gratis DNS-check. Die draait op je eigen machine en heeft geen key nodig. Voeg `--hosted`
+toe om ook de mailservers naar de mailboxen te vragen:
+
+```bash
+npx mxprobe signup you@company.com
+npx mxprobe check --hosted hello@example.com
+```
+
+| Commando | Doet |
+| --- | --- |
+| `check <email>...` | gratis DNS-check |
+| `check --hosted <email>...` | ook de mailboxcheck, 1 credit voor elk adres dat overblijft |
+| `check --file list.txt` | leest de adressen uit een bestand, één per regel |
+| `check --json ...` | toont de resultaten als JSON |
+| `signup <email>` | maakt een key aan en bewaart die |
+| `balance` | de credits die je over hebt |
+| `buy [--packs N]` | toont een betaallink |
+| `mcp` | start de MCP-server |
+
+De tool zoekt de key in `MXPROBE_API_KEY`, en daarna in het bestand dat `signup` heeft geschreven.
+
+Controleer met `--hosted` niet meer dan 100 adressen per keer. De limiet is 60 checks per minuut, en
+de tool stopt als de API zegt dat je moet wachten. Gebruik voor een langere lijst de lus in
+[Batchchecks](/docs/batch).
+
+`check --smtp` bevraagt de mailservers vanaf je eigen machine, zonder key. Daarvoor is uitgaand
+verkeer via poort 25 nodig, en de meeste thuisnetwerken en clouds blokkeren dat.
+
+## Node
+
+```bash
+npm install mxprobe
+```
+
+```js
+import { createClient, checkEmails } from 'mxprobe';
+
+const client = createClient({ apiKey: process.env.MXPROBE_API_KEY });
+
+// The hosted check.
+const { results, credits_left } = await client.verify(['hello@example.com']);
+
+// The free DNS check first, and then the hosted check for the addresses that are left.
+const out = await checkEmails(['hello@example.com', 'x@no-such-domain.example'], {
+  hosted: true,
+  client,
+});
+console.log(out.summary);
+```
+
+De types zitten in het package. `mxprobe-core` bevat alleen de engine: de DNS-check en de
+mailboxprobe, zonder dependencies.
+
+## Andere talen
+
+Er is geen andere officiële client. De API heeft één call die ertoe doet, dus `fetch`, `requests` of
+`curl` is genoeg:
+
+```python
+import os
+import requests
+
+r = requests.post(
+    "https://api.mxprobe.dev/v1/verify",
+    headers={"Authorization": f"Bearer {os.environ['MXPROBE_API_KEY']}"},
+    json={"emails": ["hello@example.com"]},
+    timeout=120,
+)
+r.raise_for_status()
+for item in r.json()["results"]:
+    print(item["email"], item["action"], item["reason"])
+```
+
+Je kunt ook een client maken met [openapi.json](https://mxprobe.dev/openapi.json).

@@ -1,0 +1,37 @@
+---
+title: Versiebeheer
+description: Wat er binnen v1 kan veranderen, en wat er gebeurt voordat er iets wordt verwijderd.
+---
+
+De hoofdversie staat in het pad. Elk endpoint begint met `/v1/`, behalve `GET /` en `GET /status`. Er
+is geen versieheader en geen datum om in te stellen.
+
+## Wat er binnen v1 kan veranderen
+
+Binnen een hoofdversie voegen we alleen toe.
+
+| Wijziging | Gebeurt binnen `/v1/` |
+| --- | --- |
+| Een nieuw endpoint | ja |
+| Een nieuw optioneel veld in een request | ja |
+| Een nieuw veld in een antwoord | ja |
+| Een nieuwe foutcode, of een nieuwe waarde van `provider` | ja |
+| Een andere tekst in `reason` of `message` | ja |
+| Een nieuwe waarde van `action` | nee |
+| Een veld verwijderd of hernoemd | nee |
+| Het type van een veld gewijzigd | nee |
+| Een optioneel veld dat verplicht wordt | nee |
+
+**Negeer wat je niet kent.** Een nieuw veld is geen breaking change. Controleer je antwoorden met een
+strikt schema, sta dan onbekende velden toe.
+
+## Voordat er iets wordt verwijderd
+
+Een wijziging die een aanroeper zou breken, opent `/v2/`. Als een endpoint moet verdwijnen of als de
+prijs omhooggaat, krijg je minstens 30 dagen vooraf een e-mail. Credits die je hebt gekocht, behouden
+hun waarde in credits.
+
+## Het machineleesbare contract
+
+[openapi.json](https://mxprobe.dev/openapi.json) is het contract, in OpenAPI 3.1. Maak er clients van.
+`GET /v1/health` geeft de versie van de server.

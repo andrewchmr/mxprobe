@@ -1,0 +1,37 @@
+---
+title: Gestion des versions
+description: Ce qui peut changer dans la v1, et ce qui se passe avant toute suppression.
+---
+
+La version majeure est dans le chemin. Tous les endpoints commencent par `/v1/`, sauf `GET /` et `GET /status`.
+Il n’y a pas d’en-tête de version ni de date à définir.
+
+## Ce qui peut changer dans la v1
+
+À l’intérieur d’une version majeure, nous ne faisons qu’ajouter.
+
+| Changement | Se produit dans `/v1/` |
+| --- | --- |
+| Un nouvel endpoint | oui |
+| Un nouveau champ facultatif dans une requête | oui |
+| Un nouveau champ dans une réponse | oui |
+| Un nouveau code d’erreur, ou une nouvelle valeur de `provider` | oui |
+| Un autre texte dans `reason` ou `message` | oui |
+| Une nouvelle valeur de `action` | non |
+| Un champ supprimé ou renommé | non |
+| Le type d’un champ modifié | non |
+| Un champ facultatif qui devient obligatoire | non |
+
+**Ignorez ce que vous ne connaissez pas.** Un nouveau champ n’est pas un changement incompatible. Si vous validez
+les réponses avec un schéma strict, autorisez les champs inconnus.
+
+## Avant toute suppression
+
+Un changement qui casserait un client de l’API ouvre `/v2/`. Si un endpoint doit disparaître, ou si le prix
+augmente, vous recevez un e-mail au moins 30 jours à l’avance. Les crédits que vous avez achetés conservent leur
+valeur en crédits.
+
+## Le contrat lisible par une machine
+
+[openapi.json](https://mxprobe.dev/openapi.json) est le contrat, en OpenAPI 3.1. Générez vos clients à partir de ce
+fichier. `GET /v1/health` donne la version du serveur.

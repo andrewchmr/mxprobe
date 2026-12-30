@@ -1,0 +1,130 @@
+---
+title: MCP 服务器
+description: 连接 Claude、ChatGPT、Cursor、Codex 或其他客户端，将邮箱检测作为工具使用。
+---
+
+托管的 MCP 服务器只有一个地址：
+
+```text
+https://api.mxprobe.dev/mcp
+```
+
+您的客户端会打开浏览器，您登录并允许连接。无需复制密钥。同样的工具也包含在一个可以[在本地运行](#on-your-machine)的软件包中。
+
+## Claude Code
+
+```bash
+claude mcp add --transport http mxprobe https://api.mxprobe.dev/mcp
+```
+
+然后在 Claude Code 中输入 `/mcp`，选择 `mxprobe`，并在浏览器中允许连接。
+
+## Claude.ai 和 Claude Desktop
+
+在“设置”中打开“连接器”，用地址 `https://api.mxprobe.dev/mcp` 添加自定义连接器。Claude 会让您登录，并请您允许连接。
+
+## ChatGPT
+
+在网页版（付费方案）中：在“设置”里打开开发者模式。然后将 `https://api.mxprobe.dev/mcp` 添加为使用 OAuth 的自定义 MCP 服务器。
+
+## Cursor 和其他客户端
+
+将以下内容添加到客户端的 MCP 配置中，Cursor 的配置文件为 `~/.cursor/mcp.json`：
+
+```json
+{
+  "mcpServers": {
+    "mxprobe": {
+      "url": "https://api.mxprobe.dev/mcp"
+    }
+  }
+}
+```
+
+如果您的客户端无法登录，请发送 [API 密钥](/dashboard/keys)：
+
+```json
+{
+  "mcpServers": {
+    "mxprobe": {
+      "url": "https://api.mxprobe.dev/mcp",
+      "headers": { "x-api-key": "<your key>" }
+    }
+  }
+}
+```
+
+## Codex
+
+```bash
+codex mcp add mxprobe --url https://api.mxprobe.dev/mcp
+codex mcp login mxprobe
+```
+
+或者在 `~/.codex/config.toml` 中使用密钥：
+
+```toml
+[mcp_servers.mxprobe]
+url = "https://api.mxprobe.dev/mcp"
+http_headers = { "x-api-key" = "<your key>" }
+```
+
+## 工具
+
+| 工具 | 输入 | 作用 | 积分 |
+|---|---|---|---|
+| `verify_email` | `email` | 检测一个地址 | 1 |
+| `verify_batch` | `emails` | 检测最多 100 个地址 | 每个地址 1 |
+| `balance` | 无 | 剩余积分 | 0 |
+| `buy_credits` | `packs?` | 返回一个供人使用的付款链接；它不会付款 | 0 |
+
+这些工具使用您账户的积分和限制：每分钟 60 次检测。与 API 一样，无法连接到邮件服务器的检测会退还积分。
+
+## 您允许了什么
+
+浏览器中的页面会显示应用名称、获得访问权限的地址和您的账户。名称由应用自己提供，因此请查看地址。只有在连接由您本人发起时才继续。
+
+应用会获得自己的 API 密钥。该密钥以应用名称命名，您可以在 [API 密钥](/dashboard/keys)中看到它。它可以检测地址、查看余额并创建付款链接。它不能登录控制台、创建其他密钥或付款。它没有到期日期：不再使用该应用时，请撤销它。如果您再次连接同一个应用，新密钥会取代旧密钥。
+
+致客户端开发者：该服务器使用无会话的 Streamable HTTP。登录采用带有 PKCE 和动态客户端注册的 OAuth 2.1，详见 [/.well-known/oauth-protected-resource](https://api.mxprobe.dev/.well-known/oauth-protected-resource)。
+
+## 在本地运行 [#on-your-machine]
+
+npm 上的 `mxprobe` 软件包包含一个 MCP 服务器，它在本地运行，并通过 stdio 与客户端通信。它需要 Node 20 或更高版本。您可以用它进行免费的 DNS 检测，无需密钥，也无需账户。
+
+```bash
+claude mcp add mxprobe -- npx -y mxprobe mcp
+```
+
+或者在 Claude Code 中作为插件使用：
+
+```text
+/plugin marketplace add andrewchmr/mxprobe
+/plugin install mxprobe@mxprobe
+```
+
+对于其他客户端：
+
+```json
+{
+  "mcpServers": {
+    "mxprobe": {
+      "command": "npx",
+      "args": ["-y", "mxprobe", "mcp"],
+      "env": { "MXPROBE_API_KEY": "<your key>" }
+    }
+  }
+}
+```
+
+没有密钥时，两个检测工具会执行免费的 DNS 检测。有密钥时，它们还会向邮件服务器询问邮箱，每次 1 个积分。服务器先在 `MXPROBE_API_KEY` 中查找密钥，然后在 `npx mxprobe signup` 写入的文件中查找。
+
+该服务器具有托管服务器的工具，但有以下区别：
+
+- `verify_email` 和 `verify_batch` 有输入 `hosted?`。将其设为 `false`，即可只使用免费的 DNS 检测。
+- `verify_batch` 进行 DNS 检测时最多接受 500 个地址。进行邮箱检测时，每次调用请发送不超过 100 个，然后等待：限制为每分钟 60 次检测。失效的域名不收费。
+- `signup` 用邮箱地址创建密钥，将其保存在本地，并通过邮件发送到该地址。因此，智能体可以在没有密钥的情况下开始，并自行获取密钥。
+
+如果积分在批量检测过程中用完，您仍会得到每个结果。`out_of_credits` 会说明有多少个地址未被探测，并包含付款链接。
+
+该软件包在 MCP 注册表中的名称为 `dev.mxprobe/mxprobe`。控制台的 [MCP](/dashboard/mcp) 页面提供相同的设置命令。

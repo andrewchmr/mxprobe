@@ -1,0 +1,51 @@
+---
+title: Verificações
+description: As duas etapas por trás de um veredito e cada campo de checks.
+---
+
+## Duas etapas
+
+1. **DNS.** O domínio existe e tem um servidor de e-mail? Só esta etapa já encontra todos os domínios
+   que não podem receber e-mail.
+2. **A sonda de caixas de e-mail.** O nosso servidor se conecta ao servidor de e-mail do domínio, informa o endereço como
+   destinatário, lê a resposta e se desconecta antes que qualquer mensagem seja enviada. Ele também pergunta sobre uma
+   caixa de e-mail aleatória, para encontrar domínios catch-all.
+
+A API hospedada faz as duas. A [ferramenta de linha de comando](/docs/cli) e o [servidor MCP local](/docs/mcp#on-your-machine) fazem a
+primeira etapa na sua máquina, de graça, e enviam para a API só os endereços que passam por ela.
+
+## Os campos
+
+| Campo | Valor | Significado |
+| --- | --- | --- |
+| `syntax` | true ou false | o endereço tem um formato válido |
+| `mx` | texto ou null | o servidor de e-mail ao qual a pergunta foi feita; null se não há nenhum |
+| `provider` | texto ou null | quem opera o servidor de e-mail, a partir do nome dele; null se não é conhecido |
+| `smtp` | texto | o resultado da sonda de caixas de e-mail, veja abaixo |
+| `catch_all` | true, false, null | o domínio aceita qualquer caixa de e-mail; null se isso não foi testado |
+
+### smtp
+
+| Valor | Significado |
+| --- | --- |
+| `skipped` | a primeira etapa já deu a resposta, ou só a verificação de DNS gratuita foi feita |
+| `accepted` | o servidor aceitou o endereço |
+| `rejected` | o servidor disse que a caixa de e-mail não existe ou está desativada |
+| `refused` | o servidor recusou a sonda, por exemplo por causa de uma blocklist; não diz respeito à caixa de e-mail |
+| `deferred` | o servidor pediu para tentar mais tarde |
+| `unreachable` | sem conexão; o crédito é reembolsado |
+| `dropped` | o servidor fechou a conexão durante a sondagem |
+
+### provider
+
+`gmail`, `google_workspace`, `microsoft_365`, `outlook`, `yahoo`, `icloud`, `mailru`, `yandex`,
+`zoho`, `proton`, `fastmail`, `privateemail`, `godaddy`, ou um gateway de segurança: `proofpoint`,
+`mimecast`, `barracuda`, `cisco`.
+
+O provedor é só uma informação. Ele nunca muda o veredito. Ele ajuda você a avaliar um `hold`: um
+gateway de segurança muitas vezes aceita todos os endereços e decide depois.
+
+## O que guardamos
+
+Os endereços e os resultados ficam em um log por 24 horas para depuração e depois são excluídos. Só
+o servidor de e-mail do endereço vê o endereço. Mais na [política de privacidade](/privacy).

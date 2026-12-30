@@ -1,0 +1,153 @@
+---
+title: MCP-server
+description: Verbind Claude, ChatGPT, Cursor, Codex of een andere client, en controleer e-mailadressen met een tool.
+---
+
+De gehoste MCP-server staat op één adres:
+
+```text
+https://api.mxprobe.dev/mcp
+```
+
+Je client opent de browser, je logt in en je staat de verbinding toe. Je hoeft geen key te kopiëren.
+Dezelfde tools zitten ook in een package dat [op je eigen machine draait](#on-your-machine).
+
+## Claude Code
+
+```bash
+claude mcp add --transport http mxprobe https://api.mxprobe.dev/mcp
+```
+
+Typ daarna `/mcp` in Claude Code, kies `mxprobe` en sta de verbinding toe in de browser.
+
+## Claude.ai en Claude Desktop
+
+Open Connectors in de instellingen en voeg een aangepaste connector toe met het adres
+`https://api.mxprobe.dev/mcp`. Claude logt je in en vraagt je om de verbinding toe te staan.
+
+## ChatGPT
+
+Op het web, met een betaald abonnement: zet de ontwikkelaarsmodus aan in de instellingen. Voeg daarna
+`https://api.mxprobe.dev/mcp` toe als aangepaste MCP-server met OAuth.
+
+## Cursor en andere clients
+
+Voeg dit toe aan de MCP-configuratie van de client, voor Cursor `~/.cursor/mcp.json`:
+
+```json
+{
+  "mcpServers": {
+    "mxprobe": {
+      "url": "https://api.mxprobe.dev/mcp"
+    }
+  }
+}
+```
+
+Als je client niet kan inloggen, stuur dan een [API-key](/dashboard/keys) mee:
+
+```json
+{
+  "mcpServers": {
+    "mxprobe": {
+      "url": "https://api.mxprobe.dev/mcp",
+      "headers": { "x-api-key": "<your key>" }
+    }
+  }
+}
+```
+
+## Codex
+
+```bash
+codex mcp add mxprobe --url https://api.mxprobe.dev/mcp
+codex mcp login mxprobe
+```
+
+Of met een key, in `~/.codex/config.toml`:
+
+```toml
+[mcp_servers.mxprobe]
+url = "https://api.mxprobe.dev/mcp"
+http_headers = { "x-api-key" = "<your key>" }
+```
+
+## Tools
+
+| Tool | Invoer | Doet | Credits |
+| --- | --- | --- | --- |
+| `verify_email` | `email` | controleert één adres | 1 |
+| `verify_batch` | `emails` | controleert maximaal 100 adressen | 1 per adres |
+| `balance` | geen | de credits die je over hebt | 0 |
+| `buy_credits` | `packs?` | geeft een betaallink voor een mens; de tool betaalt niet | 0 |
+
+De tools gebruiken de credits en de limieten van je account: 60 checks per minuut. Een check waarvan de
+mailserver niet bereikbaar was, wordt terugbetaald, net als in de API.
+
+## Wat je toestaat
+
+De pagina in de browser toont de naam van de app, het adres dat de toegang krijgt, en je account. De
+naam komt van de app zelf, dus kijk naar het adres. Ga alleen verder als je de verbinding zelf hebt
+gestart.
+
+De app krijgt een eigen API-key. De key heeft de naam van de app, en je ziet hem bij
+[API-keys](/dashboard/keys). De app kan adressen controleren, het saldo zien en een betaallink maken.
+De app kan niet inloggen op het dashboard, geen andere keys aanmaken en niet betalen. De key heeft geen
+einddatum: trek hem in als je de app niet meer gebruikt. Verbind je dezelfde app opnieuw, dan vervangt
+de nieuwe key de oude.
+
+Voor wie een client schrijft: de server spreekt Streamable HTTP zonder sessies. Het inloggen gaat via
+OAuth 2.1 met PKCE en dynamische clientregistratie, en
+[/.well-known/oauth-protected-resource](https://api.mxprobe.dev/.well-known/oauth-protected-resource)
+beschrijft dat.
+
+## Op je eigen machine [#on-your-machine]
+
+Het package `mxprobe` op npm heeft een MCP-server die op je eigen machine draait en via stdio met de
+client praat. Je hebt Node 20 of nieuwer nodig. Gebruik hem voor de gratis DNS-check, waarvoor je geen
+key en geen account nodig hebt.
+
+```bash
+claude mcp add mxprobe -- npx -y mxprobe mcp
+```
+
+Of als plug-in, in Claude Code:
+
+```text
+/plugin marketplace add andrewchmr/mxprobe
+/plugin install mxprobe@mxprobe
+```
+
+Voor andere clients:
+
+```json
+{
+  "mcpServers": {
+    "mxprobe": {
+      "command": "npx",
+      "args": ["-y", "mxprobe", "mcp"],
+      "env": { "MXPROBE_API_KEY": "<your key>" }
+    }
+  }
+}
+```
+
+Zonder key doen de twee verify-tools de gratis DNS-check. Met een key vragen ze ook de mailserver naar
+de mailbox, voor 1 credit per stuk. De server zoekt de key in `MXPROBE_API_KEY`, en daarna in het
+bestand dat `npx mxprobe signup` schrijft.
+
+Deze server heeft de tools van de gehoste server, met deze verschillen:
+
+- `verify_email` en `verify_batch` hebben de invoer `hosted?`. Zet die op `false` om alleen de gratis
+  DNS-check te gebruiken.
+- `verify_batch` accepteert maximaal 500 adressen voor de DNS-check. Stuur voor de mailboxcheck niet
+  meer dan 100 adressen in één call, en wacht daarna: de limiet is 60 checks per minuut. Dode domeinen
+  kosten niets.
+- `signup` maakt een key aan voor een e-mailadres, bewaart die op de machine en mailt die naar het
+  adres. Een agent kan dus zonder key beginnen en er zelf een krijgen.
+
+Raken de credits op tijdens een batch, dan krijg je toch elk resultaat. `out_of_credits` zegt hoeveel
+adressen niet door de probe zijn gecontroleerd, en bevat de betaallink.
+
+Het package staat in het MCP-register als `dev.mxprobe/mxprobe`. In het dashboard staan dezelfde
+installatieregels bij [MCP](/dashboard/mcp).

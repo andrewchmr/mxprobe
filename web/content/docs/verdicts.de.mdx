@@ -1,0 +1,52 @@
+---
+title: Verdicts
+description: Was send, hold und kill bedeuten und welche Antworten dazu führen.
+---
+
+Jedes Ergebnis hat eine `action`, ein `verdict` und einen `reason`. `action` ist die Anweisung. `verdict` sagt
+dasselbe als Wort für die Qualität: `send` ist `OK`, `hold` ist `WEAK`, `kill` ist `DEAD`. Nutzen Sie, was Ihnen
+besser gefällt. `reason` ist ein Satz für einen Menschen oder für ein Log. Parsen Sie ihn nicht: Der Text kann sich ändern.
+
+## send
+
+Der Mailserver hat das Postfach akzeptiert, und er hat ein zufälliges Postfach auf derselben Domain abgelehnt. Er prüft
+seine Postfächer also, und dieses existiert.
+
+## hold
+
+Es gibt keinen Beweis in die eine oder die andere Richtung. `reason` und `checks` sagen, warum:
+
+| Was passiert ist | In `checks` |
+| ---------------- | ----------- |
+| Die Domain akzeptiert jede Adresse (Catch-all) | `catch_all: true` |
+| Die Domain leitet E-Mails nur an eine andere Adresse weiter | `reason` nennt den Weiterleitungsdienst |
+| Der Server hat unsere Abfrage abgelehnt, nicht das Postfach | `smtp: "refused"` |
+| Der Server hat gebeten, später wiederzukommen (Greylisting) | `smtp: "deferred"` |
+| Der Server hat die Verbindung geschlossen | `smtp: "dropped"` |
+| Kein Server der Domain war erreichbar | `smtp: "unreachable"`, erstattet |
+| Der Server hat akzeptiert, aber der Test auf Catch-all konnte nicht laufen | `catch_all: null` |
+
+Was Sie mit einem `hold` tun, hängt von Ihrem Risiko ab:
+
+- **Ein Registrierungsformular:** Akzeptieren Sie die Adresse und senden Sie Ihre Bestätigungsmail.
+- **Kaltakquise:** Senden Sie in kleinen Gruppen und beobachten Sie die Bounces, oder nutzen Sie einen anderen Kanal.
+- **`deferred`:** Prüfen Sie die Adresse nach einer Stunde noch einmal.
+
+## kill
+
+Es gibt einen Beweis, dass E-Mails nicht ankommen können:
+
+- Die Adresse hat einen Syntaxfehler, oder
+- die Domain existiert nicht oder hat keinen Mailserver, oder
+- der Mailserver hat gesagt, dass dieses Postfach nicht existiert oder abgeschaltet ist.
+
+## Eine Ablehnung ist kein kill
+
+Viele Server lehnen einen unbekannten Computer ab. Das sagt nichts über das Postfach, also ist es ein `hold`.
+Nur eine Antwort, die das Postfach nennt, ergibt ein `kill`. Dank dieser Regel bleiben echte Menschen auf Ihrer Liste.
+
+## Was keine Prüfung sagen kann
+
+- Ob ein bestimmtes Postfach auf einer Catch-all-Domain existiert.
+- Ob ein Server die Adresse jetzt akzeptiert und später einen Bounce schickt. Manche tun das.
+- Ob die Person das Postfach liest oder Ihre Nachricht haben möchte.

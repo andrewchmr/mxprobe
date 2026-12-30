@@ -1,0 +1,68 @@
+---
+title: Verificações em lote
+description: Verifique até 100 endereços em uma chamada, e uma lista longa com um loop simples.
+---
+
+`POST /v1/verify` aceita de 1 a 100 endereços:
+
+```bash
+curl https://api.mxprobe.dev/v1/verify \
+  -H "Authorization: Bearer <your key>" \
+  -H "Content-Type: application/json" \
+  -d '{"emails": ["anna@example.com", "ben@example.org", "not an address"]}'
+```
+
+`{"email": "anna@example.com"}` funciona para um único endereço.
+
+## Regras
+
+- No máximo 100 endereços em uma chamada. Mais do que isso retorna `400 too_many_emails`. O body pode ter 64 KB.
+- O mesmo endereço duas vezes em uma chamada é verificado e cobrado uma vez. Você recebe um resultado para ele, então
+  associe os resultados por `email`, não pela posição.
+- Um endereço com erro de sintaxe gera um resultado normal: `kill`, sem cobrança.
+- Uma chamada é cobrada como um todo. Se os créditos não bastam para a chamada inteira, nada é verificado e
+  nada é cobrado.
+- `summary` conta as ações: `{"send": 1, "hold": 0, "kill": 1, "total": 2}`.
+
+## Uma lista longa
+
+Uma conta tem 60 verificações por minuto, com até 100 de uma vez. Portanto, a primeira chamada pode ter 100 endereços,
+e a próxima espera. Quando receber `429`, aguarde `retry_after_seconds` e envie a mesma chamada
+de novo. Uma chamada recusada não custa nada.
+
+```js
+const KEY = process.env.MXPROBE_API_KEY;
+
+async function verifyList(emails) {
+  const results = [];
+  for (let i = 0; i < emails.length; ) {
+    const res = await fetch('https://api.mxprobe.dev/v1/verify', {
+      method: 'POST',
+      headers: { authorization: `Bearer ${KEY}`, 'content-type': 'application/json' },
+      body: JSON.stringify({ emails: emails.slice(i, i + 100) }),
+    });
+    const body = await res.json();
+    if (res.status === 429) {
+      await new Promise((r) => setTimeout(r, body.retry_after_seconds * 1000));
+      continue;
+    }
+    if (!res.ok) throw new Error(`${body.error}: ${body.message}`);
+    results.push(...body.results);
+    i += 100;
+  }
+  return results;
+}
+```
+
+| Endereços | Tempo | Preço |
+| --- | --- | --- |
+| 1.000 | 17 minutos | em um pacote de US$ 9 |
+| 10.000 | menos de 3 horas | US$ 9 |
+| 100.000 | 28 horas | US$ 90 |
+
+Escreva para [hello@mxprobe.dev](mailto:hello@mxprobe.dev) se precisar de um limite maior.
+
+## Economize créditos
+
+Remova primeiro os domínios mortos. `npx mxprobe check --file list.txt` faz isso na sua máquina, sem
+chave e sem cobrança. Veja [CLI e Node](/docs/cli).

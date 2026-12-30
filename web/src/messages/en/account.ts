@@ -14,7 +14,8 @@ export const account = {
     copyWhat: 'Copy: {what}',
     copiedWhat: 'Copied: {what}',
     cancel: 'Cancel',
-    never: 'Never',
+    neverUsed: 'Never',
+    neverExpires: 'Never',
     noScript:
       'This page needs JavaScript. The command line tool does the same: `npx mxprobe --help`',
   },
@@ -295,7 +296,7 @@ export const account = {
       local: {
         label: 'On your machine',
         blurb:
-          'The same package runs on your machine. The DNS check is free there and needs no key; with a key it also asks the mail server. It needs Node 20 or newer.',
+          'The same tools also run on your machine. The DNS check is free there and needs no key; with a key they also ask the mail server. You need Node 20 or newer.',
         commands: [
           'Local MCP server, for example in Claude Code',
           'Free DNS check of a list from the command line, no key',

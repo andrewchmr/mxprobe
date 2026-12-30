@@ -1,0 +1,77 @@
+---
+title: Crédits
+description: Ce que coûte une vérification, ce qui est gratuit, et ce qui se passe à zéro.
+---
+
+Un crédit correspond à une adresse vérifiée. 100 crédits sont gratuits, puis un pack de 10 000 coûte 9 $US.
+Vous payez une seule fois. Il n’y a pas d’abonnement, et les crédits n’expirent jamais.
+
+## Ce qui coûte un crédit
+
+| Élément | Crédits |
+| --- | --- |
+| Adresse dont la syntaxe est valide : `send`, `hold` ou `kill` | 1 |
+| Adresse avec une erreur de syntaxe | 0 |
+| La même adresse une deuxième fois dans un appel | 0 |
+| Adresse dont le serveur de messagerie était injoignable | 1, remboursé dans la même réponse |
+| Requête qui échoue | 0 |
+| Vérification DNS avec l’outil en ligne de commande ou le serveur MCP sur votre machine | 0 |
+
+Chaque réponse de `POST /v1/verify` contient `credits_used` (après le remboursement) et `credits_left`.
+
+Un `hold` coûte un crédit, car le serveur de messagerie a été interrogé et il a répondu. La seule exception est
+un serveur injoignable : `checks.smtp` vaut alors `unreachable`.
+
+## Les vérifications gratuites
+
+Un nouveau compte reçoit 100 crédits : une fois par adresse IP en 30 jours, et une fois par domaine
+d’entreprise. Un compte qui ne les reçoit pas commence à 0, et fonctionne de la même manière après un achat.
+
+## À zéro
+
+Un appel qui demande plus de crédits que vous n’en avez est refusé en entier. Rien n’est facturé :
+
+```json
+{
+  "error": "insufficient_credits",
+  "message": "This call needs 100 credits and the key has 40.",
+  "credits_left": 40,
+  "needed": 100,
+  "checkout_url": "https://api.mxprobe.dev/v1/buy/...",
+  "checkout_hint": "..."
+}
+```
+
+`checkout_url` est le lien de paiement de la clé. Une personne l’ouvre et paie. Le lien n’expire jamais,
+et il ne montre pas la clé.
+
+Vous recevez un e-mail quand le solde passe en dessous de 20.
+
+## Acheter des crédits
+
+| Moyen | Remarques |
+| --- | --- |
+| [Tableau de bord](/dashboard/billing) | choisissez 1, 5, 10 ou 50 packs |
+| `npx mxprobe buy --packs 2` | affiche un lien |
+| `POST /v1/credits/checkout {"packs": 2}` | donne un lien ; de 1 à 100 packs |
+| `GET /v1/buy/{token}?packs=2` | le lien de paiement de la clé, `buy_url` dans le solde |
+
+Stripe encaisse le paiement. Les crédits arrivent sur le compte dès que Stripe confirme, en général en quelques
+secondes, et une confirmation est envoyée par e-mail.
+
+## Remboursements
+
+Les crédits inutilisés d’un pack acheté au cours des 14 derniers jours sont remboursés sur demande à
+[hello@mxprobe.dev](mailto:hello@mxprobe.dev). Les crédits utilisés ne sont pas remboursés.
+
+## Limites de débit [#rate-limits]
+
+| Appel | Limite |
+| --- | --- |
+| `POST /v1/verify` | 60 vérifications par minute pour un compte, jusqu’à 100 à la fois |
+| `POST /v1/signup` | 10 requêtes par heure et 3 nouveaux comptes par jour par adresse IP |
+| `POST /v1/login` | un code par minute, 5 codes par heure |
+| `GET /v1/buy/{token}` | 10 par heure par adresse IP |
+
+Au-delà d’une limite, la réponse est `429` avec `retry_after_seconds` et un en-tête `Retry-After`.
+[Vérifications par lot](/docs/batch) montre comment vérifier une longue liste.

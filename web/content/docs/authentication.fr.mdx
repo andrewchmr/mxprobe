@@ -1,0 +1,65 @@
+---
+title: Authentification
+description: Les clés, la connexion, et comment remplacer une clé.
+---
+
+Envoyez votre clé API avec chaque requête :
+
+```http
+Authorization: Bearer mxp_0123456789abcdef0123456789abcdef
+```
+
+L’en-tête `X-API-Key: mxp_...` fonctionne aussi. Une clé commence par `mxp_`, suivi de 32 caractères.
+Gardez-la sur votre serveur : une clé dans une page web ou dans une application est visible par tout le monde.
+
+## Obtenir une clé
+
+| Moyen | Adapté à |
+| --- | --- |
+| [Tableau de bord](/dashboard/keys) | une personne ; jusqu’à 10 clés, chacune avec un nom |
+| Connecter une application | Claude, ChatGPT, Cursor et d’autres [clients MCP](/docs/mcp) ; l’application reçoit sa propre clé quand vous l’autorisez |
+| `POST /v1/signup` | un agent ou un script ; une clé, dans la réponse et par e-mail |
+| `npx mxprobe signup you@company.com` | l’outil en ligne de commande et le serveur MCP ; y enregistre la clé |
+
+La clé complète n’est affichée qu’une fois. Nous n’en conservons qu’un hash et ne pouvons donc pas la montrer de nouveau.
+
+`POST /v1/signup` fonctionne une seule fois par adresse. Si l’adresse a déjà un compte, la réponse est
+`409 already_registered` : connectez-vous au tableau de bord avec cette adresse et créez une nouvelle clé.
+
+## Se connecter au tableau de bord
+
+Saisissez votre adresse e-mail, et vous recevez un code à 8 chiffres. Le code fonctionne pendant 10 minutes,
+une seule fois. Il n’y a pas de mot de passe. Si l’adresse n’a pas de compte, la première connexion en crée un.
+
+Si la page affiche « Continuer avec Google », vous pouvez l’utiliser à la place du code. Google nous communique
+votre adresse e-mail et le fait qu’elle est à vous, et rien d’autre n’est conservé. Le compte est le même : il
+est lié à l’adresse e-mail.
+
+Vous restez connecté jusqu’à 30 jours dans ce navigateur. « Se déconnecter » met fin à la session sur le serveur.
+
+## Les applications que vous avez connectées
+
+Une application que vous connectez via [MCP](/docs/mcp) reçoit sa propre clé API, qui porte le nom de
+l’application. Vous la voyez dans la liste des [clés API](/dashboard/keys), avec le jour de sa dernière
+utilisation. Pour mettre fin à l’accès de l’application, révoquez la clé. Elle cesse immédiatement de fonctionner.
+
+## Les clés que vous n’avez pas créées
+
+N’importe qui peut appeler `POST /v1/signup` avec votre adresse. La personne qui a fait cet appel a la clé, mais
+vous seul pouvez vous connecter. À votre première connexion, le tableau de bord montre une telle clé avec la
+question « Cette clé est-elle à vous ? » :
+
+- **Garder la clé** si vous ou votre agent l’avez créée.
+- **Révoquer la clé** si vous ne la connaissez pas. Elle cesse immédiatement de fonctionner.
+
+Tant que vous n’avez pas répondu, aucun paiement ne peut commencer avec cette clé : l’API répond
+`409 unconfirmed_key`, et le lien de paiement de la clé mène au tableau de bord. Personne ne peut donc vous
+faire payer pour une clé qu’il détient.
+
+## Remplacer une clé
+
+1. Créez une nouvelle clé dans le [tableau de bord](/dashboard/keys).
+2. Mettez-la dans votre programme.
+3. Regardez « Dernière utilisation » pour l’ancienne clé, et révoquez-la quand elle ne sert plus.
+
+Toutes les clés d’un compte utilisent le même solde. Une clé révoquée reçoit `403 key_revoked`.

@@ -1,0 +1,54 @@
+---
+title: Pour les agents IA
+description: La boucle complète pour un agent, et un texte à coller dans ses instructions.
+---
+
+Un agent peut tout faire sauf payer. Il obtient une clé, vérifie des adresses, voit le solde et montre
+un lien de paiement à son opérateur quand les crédits sont épuisés.
+
+## La boucle
+
+1. `POST /v1/signup` avec l’adresse e-mail de l’opérateur. Conservez `api_key` : elle n’est affichée qu’une fois.
+2. `POST /v1/verify` avant chaque envoi.
+3. Agissez selon `action` : `send`, `hold` ou `kill`.
+4. Sur `402`, montrez `checkout_url` à l’opérateur. Une personne y paie, et les crédits arrivent sur le
+   compte. Renvoyez ensuite le même appel.
+5. Sur `429`, attendez la durée indiquée dans `retry_after_seconds`.
+
+Avec le [serveur MCP hébergé](/docs/mcp), une personne autorise la connexion une fois dans le navigateur.
+Ensuite, les outils `verify_email`, `verify_batch`, `balance` et `buy_credits` font les étapes 2 à 4. Le
+serveur MCP qui s’exécute sur votre machine a aussi l’outil `signup` pour l’étape 1.
+
+## Texte pour votre agent
+
+Collez ceci dans les instructions de votre agent :
+
+```text
+Before you send an email, check the address with MX Probe (tool verify_email, or
+POST https://api.mxprobe.dev/v1/verify).
+- action "send": send the message.
+- action "hold": do not send. Tell me the address and the reason, and ask me.
+- action "kill": never send to this address. Remove it from the list.
+If the credits are used, show me checkout_url. Do not try to pay.
+Do not check the same address two times in one day.
+```
+
+## Versions texte de ces pages
+
+| Adresse | Contenu |
+| --- | --- |
+| [/llms.txt](https://mxprobe.dev/llms.txt) | une liste courte de toutes les pages |
+| [/llms-full.txt](https://mxprobe.dev/llms-full.txt) | toute la documentation en un fichier |
+| `/docs/<page>.md` | une page, par exemple [/docs/errors.md](https://mxprobe.dev/docs/errors.md) |
+| [/openapi.json](https://mxprobe.dev/openapi.json) | le contrat, OpenAPI 3.1 |
+| [api.mxprobe.dev](https://api.mxprobe.dev) | l’API se décrit elle-même |
+
+## Utiliser la bonne adresse à l’inscription
+
+Inscrivez-vous avec une adresse qu’une personne lit. La clé, les reçus et l’avis de crédits bas y sont
+envoyés, et seule cette personne peut se connecter au [tableau de bord](/dashboard). Les adresses sur des
+domaines jetables sont refusées.
+
+Quand l’opérateur se connecte pour la première fois, le tableau de bord lui demande si la clé de l’agent
+est la sienne. Les vérifications continuent sans interruption. Seul un achat attend la réponse. Voir
+[Authentification](/docs/authentication).

@@ -1,0 +1,53 @@
+---
+title: Verdicts
+description: Ce que signifient send, hold et kill, et quelles réponses y mènent.
+---
+
+Chaque résultat a une `action`, un `verdict` et une `reason`. `action` est l’instruction. `verdict` dit la même
+chose sous la forme d’un mot de qualité : `send` est `OK`, `hold` est `WEAK`, `kill` est `DEAD`. Utilisez celui
+que vous préférez. `reason` est une phrase pour une personne ou pour un journal. Ne l’analysez pas dans votre
+code : le texte peut changer.
+
+## send
+
+Le serveur de messagerie a accepté la boîte mail, et il a refusé une boîte mail aléatoire sur le même domaine. Il
+contrôle donc bien ses boîtes mail, et celle-ci existe.
+
+## hold
+
+Il n’y a de preuve ni dans un sens ni dans l’autre. `reason` et `checks` disent pourquoi :
+
+| Ce qui s’est passé | Dans `checks` |
+| --- | --- |
+| Le domaine accepte toutes les adresses (catch-all) | `catch_all: true` |
+| Le domaine ne fait que transférer les e-mails vers une autre adresse | `reason` nomme le service de transfert |
+| Le serveur a refusé notre sonde, pas la boîte mail | `smtp: "refused"` |
+| Le serveur a demandé de revenir plus tard (greylisting) | `smtp: "deferred"` |
+| Le serveur a fermé la connexion | `smtp: "dropped"` |
+| Aucun serveur du domaine n’était joignable | `smtp: "unreachable"`, remboursé |
+| Le serveur a accepté, mais le test catch-all n’a pas pu être exécuté | `catch_all: null` |
+
+Ce qu’il faut faire d’un `hold` dépend du risque que vous acceptez :
+
+- **Un formulaire d’inscription :** acceptez l’adresse, et envoyez votre e-mail de confirmation.
+- **La prospection à froid :** envoyez par petits groupes et surveillez les bounces, ou utilisez un autre canal.
+- **`deferred` :** vérifiez de nouveau l’adresse après une heure.
+
+## kill
+
+Il y a une preuve que les e-mails ne peuvent pas arriver :
+
+- l’adresse a une erreur de syntaxe, ou
+- le domaine n’existe pas ou n’a pas de serveur de messagerie, ou
+- le serveur de messagerie a dit que cette boîte mail n’existe pas ou qu’elle est désactivée.
+
+## Un refus n’est pas un kill
+
+Beaucoup de serveurs refusent un ordinateur inconnu. Cela ne dit rien sur la boîte mail : c’est donc un `hold`.
+Seule une réponse qui nomme la boîte mail donne un `kill`. Cette règle garde les vraies personnes dans votre liste.
+
+## Ce qu’aucune vérification ne peut vous dire
+
+- Si une boîte mail précise existe sur un domaine catch-all.
+- Si un serveur accepte l’adresse maintenant et envoie un bounce plus tard. Certains le font.
+- Si la personne lit sa boîte mail, ou si elle veut votre message.

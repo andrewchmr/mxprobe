@@ -1,0 +1,54 @@
+---
+title: Für KI-Agenten
+description: Der vollständige Ablauf für einen Agenten und ein Text zum Einfügen in seine Anweisungen.
+---
+
+Ein Agent kann alles außer bezahlen. Er holt sich einen Schlüssel, prüft Adressen, sieht das Guthaben und zeigt
+seinem Betreiber einen Zahlungslink, wenn die Credits ausgehen.
+
+## Der Ablauf
+
+1. `POST /v1/signup` mit der E-Mail-Adresse des Betreibers. `api_key` aufbewahren: Er wird nur einmal angezeigt.
+2. `POST /v1/verify` vor jedem Senden.
+3. Nach `action` handeln: `send`, `hold` oder `kill`.
+4. Bei `402` dem Betreiber `checkout_url` zeigen. Dort bezahlt ein Mensch, und die Credits landen auf dem
+   Konto. Dann denselben Aufruf noch einmal senden.
+5. Bei `429` `retry_after_seconds` abwarten.
+
+Mit dem [gehosteten MCP-Server](/docs/mcp) erlaubt ein Mensch die Verbindung einmal im Browser. Danach übernehmen
+die Tools `verify_email`, `verify_batch`, `balance` und `buy_credits` die Schritte 2 bis 4. Der MCP-Server, der auf
+Ihrem Rechner läuft, hat für Schritt 1 auch das Tool `signup`.
+
+## Text für Ihren Agenten
+
+Fügen Sie dies in die Anweisungen Ihres Agenten ein:
+
+```text
+Before you send an email, check the address with MX Probe (tool verify_email, or
+POST https://api.mxprobe.dev/v1/verify).
+- action "send": send the message.
+- action "hold": do not send. Tell me the address and the reason, and ask me.
+- action "kill": never send to this address. Remove it from the list.
+If the credits are used, show me checkout_url. Do not try to pay.
+Do not check the same address two times in one day.
+```
+
+## Textversionen dieser Seiten
+
+| Adresse | Inhalt |
+| ------- | ------ |
+| [/llms.txt](https://mxprobe.dev/llms.txt) | eine kurze Liste aller Seiten |
+| [/llms-full.txt](https://mxprobe.dev/llms-full.txt) | die ganze Doku in einer Datei |
+| `/docs/<page>.md` | eine Seite, zum Beispiel [/docs/errors.md](https://mxprobe.dev/docs/errors.md) |
+| [/openapi.json](https://mxprobe.dev/openapi.json) | der Vertrag, OpenAPI 3.1 |
+| [api.mxprobe.dev](https://api.mxprobe.dev) | die API beschreibt sich selbst |
+
+## Die richtige Adresse bei der Registrierung
+
+Registrieren Sie sich mit einer Adresse, die ein Mensch liest. Der Schlüssel, die Belege und der Hinweis auf wenige verbleibende Credits gehen
+dorthin, und nur diese Person kann sich im [Dashboard](/dashboard) anmelden. Adressen auf Wegwerf-Domains
+werden abgelehnt.
+
+Wenn sich der Betreiber zum ersten Mal anmeldet, fragt das Dashboard, ob der Schlüssel des Agenten ihm gehört.
+Die Prüfungen laufen ohne Unterbrechung weiter. Nur ein Kauf wartet auf die Antwort. Siehe
+[Authentifizierung](/docs/authentication).

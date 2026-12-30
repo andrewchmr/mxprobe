@@ -1,0 +1,91 @@
+---
+title: Quickstart
+description: Je eerste e-mailcheck in twee minuten.
+---
+
+MX Probe is een HTTP-API die zegt of een e-mailadres mail kan ontvangen. Elk adres krijgt één
+instructie: `send`, `hold` of `kill`, met de reden in één zin. Eén credit is één gecontroleerd
+adres. Mislukte requests kosten niets. De probe verstuurt nooit een bericht.
+
+## 1. Vraag een key aan
+
+Log in op [mxprobe.dev/dashboard](https://mxprobe.dev/dashboard) met je e-mailadres. Er is geen
+wachtwoord: je krijgt een code van acht cijfers per mail. Maak daar een key aan. Een nieuw account
+begint met 100 gratis checks.
+
+Voor Claude, ChatGPT, Cursor of een andere MCP-client heb je geen key nodig: verbind de
+[gehoste MCP-server](/docs/mcp), en die logt je in.
+
+Een agent kan met één call een key krijgen. De key staat in het antwoord en wordt ook naar het adres
+gemaild:
+
+```bash
+curl https://api.mxprobe.dev/v1/signup \
+  -H "Content-Type: application/json" \
+  -d '{"email": "you@company.com"}'
+```
+
+## 2. Controleer een adres
+
+Stuur de key mee in de header `Authorization`.
+
+```bash
+curl https://api.mxprobe.dev/v1/verify \
+  -H "Authorization: Bearer <your key>" \
+  -H "Content-Type: application/json" \
+  -d '{"emails": ["hello@example.com"]}'
+```
+
+```json
+{
+  "results": [
+    {
+      "email": "hello@example.com",
+      "action": "send",
+      "verdict": "OK",
+      "reason": "mailbox accepted by aspmx.l.google.com",
+      "checks": {
+        "syntax": true,
+        "mx": "aspmx.l.google.com",
+        "provider": "google_workspace",
+        "smtp": "accepted",
+        "catch_all": false
+      }
+    }
+  ],
+  "summary": { "send": 1, "hold": 0, "kill": 0, "total": 1 },
+  "credits_used": 1,
+  "credits_left": 99
+}
+```
+
+## 3. Handel naar het antwoord
+
+| Actie | Doe dit |
+| --- | --- |
+| `send` | Versturen. De mailserver heeft de mailbox geaccepteerd. |
+| `hold` | Het antwoord is niet zeker. Verstuur alleen als je met een bounce kunt leven. |
+| `kill` | Nooit versturen. Het domein heeft geen mailserver, of de mailbox is er niet. |
+
+De volledige regels staan in [Verdicts](/docs/verdicts).
+
+## Endpoints
+
+| Endpoint | Doet | Credits |
+| --- | --- | --- |
+| `POST /v1/verify` | controleert maximaal 100 adressen | 1 per adres |
+| `POST /v1/signup` | maakt een account en een key aan | 0 |
+| `GET /v1/balance` | de credits die je over hebt, en je betaallink | 0 |
+| `POST /v1/credits/checkout` | een link om 1 tot 100 pakketten te betalen | 0 |
+| `GET /status` | de actuele status van de API en de mailboxprobe, zonder key | 0 |
+
+De checks per dag, de aankopen en de keys staan in het [dashboard](/dashboard).
+
+Elke parameter en elk antwoord staat in de [API-referentie](/reference), en voor tools in
+[openapi.json](https://mxprobe.dev/openapi.json).
+
+## Verder
+
+- Gebruik het vanuit een agent: [MCP-server](/docs/mcp) en de [handleiding voor agents](/docs/agents)
+- Controleer een lijst: [Batchchecks](/docs/batch)
+- Gebruik het vanuit een shell of vanuit Node: [CLI en Node](/docs/cli)

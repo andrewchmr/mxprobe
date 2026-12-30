@@ -1,0 +1,221 @@
+// The words of the public pages in Simplified Chinese. The rules are in ../en/ui.ts.
+import type { Ui } from '../en/ui';
+import { facts } from '../facts';
+
+const { n, FREE, PACK, PRICE, PER_1000 } = facts('zh');
+
+export const ui: Ui = {
+  meta: {
+    title: 'MX Probe：面向智能体的邮箱验证 API',
+    description: `面向 AI 智能体和开发者的邮箱验证 API。一次调用即可得到某个地址的结果：send、hold 或 kill，并附上原因。${FREE} 次免费检测，之后每 ${PACK} 次 ${PRICE}。积分永不过期。`,
+  },
+  nav: {
+    docs: '文档',
+    status: '状态',
+    pricing: '价格',
+    reference: 'API 参考',
+    dashboard: '控制台',
+    getKey: '获取 API 密钥',
+  },
+  footer: {
+    label: '网站',
+    product: '产品',
+    home: '首页',
+    useCases: '使用场景',
+    allUseCases: '所有使用场景',
+    docs: '文档',
+    compare: '对比',
+    best: '2026 年最佳邮箱验证 API',
+    alternatives: 'ZeroBounce 替代方案',
+    calculator: '费用计算器',
+    company: '公司',
+    about: '关于',
+    contact: '联系我们',
+    terms: '服务条款',
+    privacy: '隐私政策',
+    facts: '探测绝不会发送邮件。检测过的地址会在 24 小时后删除。引擎和命令行工具均为开源（MIT）。',
+    notice:
+      '由 [@andrewchmr](https://x.com/andrewchmr) 开发。MX Probe 与各邮件服务商以及用于对比的各项服务均无关联。',
+    operational: '所有服务均在线',
+    degraded: '部分服务性能下降',
+    outage: '服务中断',
+  },
+  landing: {
+    title: '为智能体检测邮箱。',
+    subtitle: 'send、hold 或 kill。',
+    lead: `面向 AI 智能体和开发者的邮箱验证 API。一次调用即可知道某个地址能否接收邮件，以及原因。${FREE} 次检测免费，之后每 ${PACK} 次 ${PRICE}。积分永不过期。失败的请求免费。`,
+    getKey: `获取密钥，${FREE} 次免费检测`,
+    readDocs: '阅读文档',
+    points: [
+      {
+        title: '给出指令，而不是分数',
+        text: '每个地址都会得到 `send`、`hold` 或 `kill`，以及一句话说明的原因。`kill` 必须有证据：语法错误、没有邮件服务器，或者服务器表示该邮箱不存在。所有规则见[文档](/docs/verdicts)。',
+      },
+      {
+        title: '不会让您吃亏的积分',
+        text: '失败的请求：免费。语法错误：免费。同一次调用中的重复地址：免费。无法连接到邮件服务器：退还积分。积分永不过期，余额到零为止，绝不会低于零。',
+      },
+      {
+        title: '为智能体打造',
+        text: '一个只需一个地址即可连接的托管 [MCP 服务器](/docs/mcp)、一次调用即可获取的密钥、一份 OpenAPI 文档、一个[命令行工具](/docs/cli)和一个 Node 客户端。探测绝不会发送邮件。引擎是[开源的](https://github.com/andrewchmr/mxprobe)。',
+      },
+    ],
+    request: {
+      title: '同一个请求，方式任选',
+      text: '同样的检测，可以从 shell、Node 或命令行工具发起，也可以作为工具由智能体通过 MCP 调用。无论用哪种方式，结果相同，价格相同。',
+      tabs: '按客户端查看请求',
+      cli: '命令行',
+      copy: '复制',
+      copied: '已复制',
+      copyLabel: '复制请求',
+      response: '响应，每种方式都相同',
+      keyTitle: `获取密钥：${FREE} 次免费检测，无需绑定银行卡`,
+    },
+    status: {
+      title: '状态',
+      text: 'API 和邮箱探测每小时检查一次。状态页面提供 90 天的历史记录。',
+      more: '各项检查，90 天',
+    },
+    pricing: {
+      title: '价格',
+      text: '购买积分包，按任意节奏使用。所有积分包都计入同一个余额。一次付款，无需订阅。价格以美元计。',
+      after:
+        '速率限制：每分钟 60 次检测，每次调用最多 100 个地址。未使用的积分在 14 天内可申请退款。[所有价格和规则](/pricing)。',
+    },
+    faqTitle: '常见问题',
+  },
+  packs: {
+    pack: '积分包',
+    price: '价格',
+    checks: '检测次数',
+    per: `每 ${n(1000)} 次检测`,
+    free: '免费',
+    freeNote: '仅限一次，无需绑定银行卡',
+    one: '1 个积分包',
+    many: '{n} 个积分包',
+  },
+  faq: [
+    {
+      q: 'MX Probe 是什么？',
+      a: `MX Probe 是面向 AI 智能体和开发者的邮箱验证 API。您发送一个地址，得到一条指令：send、hold 或 kill，并附上原因。它会向该域名的邮件服务器询问邮箱是否存在，绝不会发送邮件。${FREE} 次检测免费，之后每 ${PACK} 次 ${PRICE}。`,
+    },
+    {
+      q: 'send、hold 和 kill 是什么意思？',
+      a: '**send**：邮件服务器接受了该邮箱。**hold**：结果不确定，例如 catch-all 域名、灰名单，或服务器拒绝了探测；只有在您有备用方案时才发送。**kill**：该域名没有邮件服务器，或者服务器表示该邮箱不存在。拒绝探测绝不会被判为 kill。',
+    },
+    {
+      q: '一次检测多少钱？',
+      a: `每个语法有效的地址 1 个积分。有语法错误的地址不收费，同一次调用中的重复地址只计一次，无法连接到邮件服务器的检测会退还积分。一个积分包为 ${PACK} 个积分，价格 ${PRICE}，即每 ${n(1000)} 个 ${PER_1000}。`,
+    },
+    {
+      q: '需要订阅吗？',
+      a: '不需要。您在需要时购买积分包。积分永不过期。余额为零时，API 返回 402 和付款链接，绝不会产生超额账单。',
+    },
+    {
+      q: '如何在智能体中使用？',
+      a: '连接托管的 MCP 服务器：`claude mcp add --transport http mxprobe https://api.mxprobe.dev/mcp`。您在浏览器中登录并允许连接，无需复制密钥。它也适用于 Claude.ai、ChatGPT、Cursor 和 Codex。同样的工具也可以用 `npx mxprobe mcp` 在本地运行，智能体也可以通过一次 `POST /v1/signup` 调用获取自己的 API 密钥。',
+    },
+    {
+      q: '智能体可以付款吗？',
+      a: '不可以。积分用完后，智能体会得到一个交给其操作者的付款链接。由人打开链接，在 Stripe 用银行卡付款，积分随后计入账户。',
+    },
+    {
+      q: '检测会发送邮件吗？',
+      a: '不会。探测会连接到邮件服务器，指明收件人，读取答复，并在发送任何邮件之前断开连接。',
+    },
+    {
+      q: '我检测的地址会如何处理？',
+      a: '它们会在日志中保留 24 小时用于调试，然后被删除。它们不会提供给其他任何公司：只有该地址的邮件服务器会看到该地址。',
+    },
+    {
+      q: '它无法告诉我什么？',
+      a: 'catch-all 域名会接受所有地址，因此任何检测都无法判断其中某个邮箱是否存在。有些邮件服务器不答复探测。在这些情况下，您会得到 hold 和原因，而不是猜测。',
+    },
+    {
+      q: '可以退款吗？',
+      a: '可以。最近 14 天内购买的积分包中，未使用的积分可申请退款。请发邮件至 hello@mxprobe.dev。',
+    },
+  ],
+  status: {
+    title: '状态',
+    description: 'MX Probe API 和邮箱探测的实时状态，每小时检查一次，提供 90 天的历史记录。',
+    reading: '正在读取状态…',
+    states: {
+      operational: '所有系统运行正常',
+      degraded: '性能下降',
+      outage: '服务中断',
+      unknown: '状态未知',
+    },
+    checkNames: {
+      api: { title: 'API', sub: 'API 能够响应请求。' },
+      smtp_probe: {
+        title: '邮箱探测',
+        sub: '探测向真实的邮件服务器询问，并得到明确的答复。',
+      },
+    },
+    lastCheckAt: '上次检查：{when}。',
+    noAnswer: 'API 没有响应。',
+    how: '状态来自在我们的服务器上每小时运行一次的检查：它会调用 API，并向 Google 的邮件服务器询问一个邮箱。相同数据的 JSON 版本：[api.mxprobe.dev/status](https://api.mxprobe.dev/status)。',
+    daily: '最近 {n} 天的每日成功率',
+    noData: '无数据',
+    noNewData: '无新数据',
+    successIn: '{n} 天内的成功率',
+    lastCheck: '上次检查',
+    lastSuccess: '上次成功',
+    never: '从未',
+    checks: '检查项',
+    checksText: '每项检查的最新结果。检查的历史记录从本页面上线之日开始；灰色条表示当天没有数据。',
+    check: '检查',
+    days90: '90 天',
+    newest: '最新结果',
+    noCheck: '尚未运行任何检查。',
+    promise: '我们的承诺',
+    promises: [
+      '本页面上的数字就是检查所看到的结果。失败的检查会计为失败。',
+      '失败的请求不收费。',
+      '无法连接到邮件服务器的检测会得到 `hold`，其积分会在同一个响应中退还。',
+      '我们没有签署形式的可用性保证。如果您需要，请发邮件至 [hello@mxprobe.dev](mailto:hello@mxprobe.dev)。',
+    ],
+    incidents: '事故',
+    noIncidents: '暂无记录。',
+  },
+  calculator: {
+    addresses: '要检测的地址数量',
+    range: '{min} 至 {max}。',
+    sizes: '常用数量',
+    caption:
+      '{n} 次检测，以美元计。“最高”表示：该服务还出售我们这里未列出的数量，因此实际价格可能更低。',
+    service: '服务',
+    pay: '您需支付',
+    per: `每使用 ${n(1000)} 次`,
+    upTo: '最高 {price}',
+  },
+  useCases: {
+    title: '邮箱验证的使用场景',
+    lead: '邮箱检测的八种用途，每种都列出所用的调用、费用和需要提前考虑的限制。',
+    description:
+      '邮箱验证 API 的使用场景：AI 智能体、开发信、注册表单、邮箱列表清洗、CRM 数据、潜在客户开发、邮件通讯和导入检测，附调用和费用。',
+    free: `${FREE} 次免费检测，无需绑定银行卡。`,
+    getKey: '获取免费密钥',
+    readDocs: '阅读文档',
+    readMore: '了解更多',
+    calls: '所用的调用',
+    reference: '完整 API 参考',
+    more: '更多使用场景',
+    all: '所有使用场景',
+    tryTitle: '用您自己的地址试一试',
+    tryText: `${FREE} 次免费检测，无需绑定银行卡。积分永不过期，失败的请求不收费。`,
+  },
+  feedback: {
+    title: '发送反馈',
+    message: '内容',
+    placeholder: '怎样您才愿意为它付费？或者，是什么让您没有付费？',
+    email: '您的邮箱（如需回复）',
+    send: '发送',
+    sending: '发送中…',
+    done: '已收到，谢谢。',
+    failed: '发送失败。请发邮件至 hello@mxprobe.dev。',
+  },
+  copy: '复制',
+  copied: '已复制',
+};

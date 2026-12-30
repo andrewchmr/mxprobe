@@ -1,0 +1,90 @@
+---
+title: Schnellstart
+description: Die erste E-Mail-Prüfung in zwei Minuten.
+---
+
+MX Probe ist eine HTTP-API, die sagt, ob eine E-Mail-Adresse E-Mails empfangen kann. Jede Adresse bekommt eine
+Anweisung: `send`, `hold` oder `kill`, mit der Begründung in einem Satz. Ein Credit ist eine geprüfte
+Adresse. Fehlgeschlagene Anfragen kosten nichts. Die Abfrage verschickt nie eine Nachricht.
+
+## 1. Schlüssel holen
+
+Melden Sie sich unter [mxprobe.dev/dashboard](https://mxprobe.dev/dashboard) mit Ihrer E-Mail-Adresse an. Es gibt kein
+Passwort: Sie bekommen einen achtstelligen Code per E-Mail. Erstellen Sie dort einen Schlüssel. Ein neues Konto beginnt mit
+100 kostenlosen Prüfungen.
+
+Für Claude, ChatGPT, Cursor oder einen anderen MCP-Client brauchen Sie keinen Schlüssel: Verbinden Sie den
+[gehosteten MCP-Server](/docs/mcp), und er meldet Sie an.
+
+Ein Agent kann sich mit einem Aufruf einen Schlüssel holen. Der Schlüssel steht in der Antwort und geht auch per E-Mail an die Adresse:
+
+```bash
+curl https://api.mxprobe.dev/v1/signup \
+  -H "Content-Type: application/json" \
+  -d '{"email": "you@company.com"}'
+```
+
+## 2. Adresse prüfen
+
+Senden Sie den Schlüssel im Header `Authorization`.
+
+```bash
+curl https://api.mxprobe.dev/v1/verify \
+  -H "Authorization: Bearer <your key>" \
+  -H "Content-Type: application/json" \
+  -d '{"emails": ["hello@example.com"]}'
+```
+
+```json
+{
+  "results": [
+    {
+      "email": "hello@example.com",
+      "action": "send",
+      "verdict": "OK",
+      "reason": "mailbox accepted by aspmx.l.google.com",
+      "checks": {
+        "syntax": true,
+        "mx": "aspmx.l.google.com",
+        "provider": "google_workspace",
+        "smtp": "accepted",
+        "catch_all": false
+      }
+    }
+  ],
+  "summary": { "send": 1, "hold": 0, "kill": 0, "total": 1 },
+  "credits_used": 1,
+  "credits_left": 99
+}
+```
+
+## 3. Nach der Antwort handeln
+
+| Aktion | Das ist zu tun |
+| ------ | -------------- |
+| `send` | Senden. Der Mailserver hat das Postfach akzeptiert. |
+| `hold` | Die Antwort ist nicht sicher. Senden Sie nur, wenn Sie mit einem Bounce leben können. |
+| `kill` | Nie senden. Die Domain hat keinen Mailserver, oder das Postfach gibt es nicht. |
+
+Die vollständigen Regeln stehen unter [Verdicts](/docs/verdicts).
+
+## Endpunkte
+
+| Endpunkt | Funktion | Credits |
+| -------- | -------- | ------- |
+| `POST /v1/verify` | prüft bis zu 100 Adressen | 1 pro Adresse |
+| `POST /v1/signup` | erstellt ein Konto und einen Schlüssel | 0 |
+| `GET /v1/balance` | die übrigen Credits und Ihr Zahlungslink | 0 |
+| `POST /v1/credits/checkout` | ein Link, um 1 bis 100 Pakete zu bezahlen | 0 |
+| `GET /status` | der aktuelle Zustand der API und der Postfachabfrage, ohne Schlüssel | 0 |
+
+Die Prüfungen pro Tag, die Käufe und die Schlüssel finden Sie im [Dashboard](/dashboard).
+
+Alle Parameter und Antworten stehen in der [API-Referenz](/reference) und für Tools in
+[openapi.json](https://mxprobe.dev/openapi.json).
+
+## Wie es weitergeht
+
+- Aus einem Agenten nutzen: [MCP-Server](/docs/mcp) und der [Leitfaden für Agenten](/docs/agents)
+- Eine Liste prüfen: [Batch-Prüfungen](/docs/batch)
+- Aus einer Shell oder aus Node nutzen: [CLI und Node](/docs/cli)

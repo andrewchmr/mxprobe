@@ -1,0 +1,65 @@
+---
+title: Authentifizierung
+description: Schlüssel, die Anmeldung und wie Sie einen Schlüssel ersetzen.
+---
+
+Senden Sie Ihren API-Schlüssel mit jeder Anfrage:
+
+```http
+Authorization: Bearer mxp_0123456789abcdef0123456789abcdef
+```
+
+Der Header `X-API-Key: mxp_...` funktioniert auch. Ein Schlüssel beginnt mit `mxp_`, danach folgen 32 Zeichen.
+Behalten Sie ihn auf Ihrem Server: Ein Schlüssel in einer Webseite oder in einer App ist für alle sichtbar.
+
+## Schlüssel holen
+
+| Weg | Gut für |
+| --- | ------- |
+| [Dashboard](/dashboard/keys) | eine Person; bis zu 10 Schlüssel, jeder mit einem Namen |
+| Eine App verbinden | Claude, ChatGPT, Cursor und andere [MCP-Clients](/docs/mcp); die App bekommt einen eigenen Schlüssel, wenn Sie es erlauben |
+| `POST /v1/signup` | einen Agenten oder ein Skript; ein Schlüssel, in der Antwort und per E-Mail |
+| `npx mxprobe signup you@company.com` | das Kommandozeilen-Tool und den MCP-Server; speichert den Schlüssel dort |
+
+Der vollständige Schlüssel wird nur einmal angezeigt. Wir speichern nur einen Hash davon und können ihn deshalb nicht noch einmal anzeigen.
+
+`POST /v1/signup` funktioniert einmal pro Adresse. Wenn die Adresse schon ein Konto hat, ist die Antwort
+`409 already_registered`: Melden Sie sich mit dieser Adresse im Dashboard an und erstellen Sie einen neuen Schlüssel.
+
+## Im Dashboard anmelden
+
+Geben Sie Ihre E-Mail-Adresse ein, und Sie bekommen einen Code mit 8 Ziffern. Der Code gilt 10 Minuten und funktioniert einmal.
+Es gibt kein Passwort. Wenn die Adresse noch kein Konto hat, wird es bei der ersten Anmeldung erstellt.
+
+Wenn die Seite „Weiter mit Google“ zeigt, können Sie das statt des Codes nutzen. Google teilt uns Ihre
+E-Mail-Adresse mit und dass sie Ihnen gehört; sonst wird nichts gespeichert. Das Konto ist dasselbe: Es gehört zur
+E-Mail-Adresse.
+
+In diesem Browser bleiben Sie bis zu 30 Tage angemeldet. „Abmelden“ beendet die Sitzung auf dem Server.
+
+## Apps, die Sie verbunden haben
+
+Eine App, die Sie über [MCP](/docs/mcp) verbinden, bekommt einen eigenen API-Schlüssel mit dem Namen der App. Sie
+sehen ihn in der Liste der [API-Schlüssel](/dashboard/keys), mit dem Tag der letzten Benutzung. Um den Zugriff der
+App zu beenden, widerrufen Sie den Schlüssel. Er funktioniert sofort nicht mehr.
+
+## Schlüssel, die Sie nicht erstellt haben
+
+Jeder kann `POST /v1/signup` mit Ihrer Adresse aufrufen. Wer das getan hat, besitzt den Schlüssel, aber
+nur Sie können sich anmelden. Bei Ihrer ersten Anmeldung zeigt das Dashboard einen solchen Schlüssel mit der Frage
+„Ist das Ihr Schlüssel?“:
+
+- **Behalten**, wenn Sie oder Ihr Agent ihn erstellt haben.
+- **Widerrufen**, wenn Sie ihn nicht kennen. Er funktioniert sofort nicht mehr.
+
+Bis Sie antworten, kann mit diesem Schlüssel keine Zahlung beginnen: Die API antwortet mit
+`409 unconfirmed_key`, und der Zahlungslink des Schlüssels führt zum Dashboard. So kann Sie niemand für einen
+Schlüssel bezahlen lassen, den er selbst besitzt.
+
+## Schlüssel ersetzen
+
+1. Erstellen Sie im [Dashboard](/dashboard/keys) einen neuen Schlüssel.
+2. Setzen Sie ihn in Ihr Programm ein.
+3. Sehen Sie beim alten Schlüssel auf „Zuletzt benutzt“ und widerrufen Sie ihn, wenn er nicht mehr benutzt wird.
+
+Alle Schlüssel eines Kontos nutzen ein Guthaben. Ein widerrufener Schlüssel bekommt `403 key_revoked`.

@@ -1,0 +1,46 @@
+---
+title: 面向 AI 智能体
+description: 智能体的完整流程，以及可粘贴到其指令中的文本。
+---
+
+除了付款，智能体可以完成所有操作。它可以获取密钥、检测地址、查看余额，并在积分用完时向其操作者展示付款链接。
+
+## 流程
+
+1. 用操作者的邮箱地址调用 `POST /v1/signup`。请保存 `api_key`：它只显示一次。
+2. 每次发送之前调用 `POST /v1/verify`。
+3. 根据 `action` 操作：`send`、`hold` 或 `kill`。
+4. 收到 `402` 时，向操作者展示 `checkout_url`。由人在那里付款，积分随后计入账户。然后再次发送同样的调用。
+5. 收到 `429` 时，等待 `retry_after_seconds` 秒。
+
+使用[托管的 MCP 服务器](/docs/mcp)时，由人在浏览器中允许一次连接。之后，工具 `verify_email`、`verify_batch`、`balance` 和 `buy_credits` 会完成第 2 至 4 步。在本地运行的 MCP 服务器还有用于第 1 步的工具 `signup`。
+
+## 给智能体的文本
+
+将以下内容粘贴到您的智能体的指令中：
+
+```text
+Before you send an email, check the address with MX Probe (tool verify_email, or
+POST https://api.mxprobe.dev/v1/verify).
+- action "send": send the message.
+- action "hold": do not send. Tell me the address and the reason, and ask me.
+- action "kill": never send to this address. Remove it from the list.
+If the credits are used, show me checkout_url. Do not try to pay.
+Do not check the same address two times in one day.
+```
+
+## 这些页面的文本版本
+
+| 地址 | 内容 |
+|---|---|
+| [/llms.txt](https://mxprobe.dev/llms.txt) | 所有页面的简短列表 |
+| [/llms-full.txt](https://mxprobe.dev/llms-full.txt) | 所有文档合为一个文件 |
+| `/docs/<page>.md` | 单个页面，例如 [/docs/errors.md](https://mxprobe.dev/docs/errors.md) |
+| [/openapi.json](https://mxprobe.dev/openapi.json) | 接口规范，OpenAPI 3.1 |
+| [api.mxprobe.dev](https://api.mxprobe.dev) | API 的自我描述 |
+
+## 注册时使用正确的地址
+
+请使用有人查看的地址注册。密钥、收据和积分不足的通知都会发送到该地址，而且只有该地址的主人可以登录[控制台](/dashboard)。一次性邮箱域名的地址会被拒绝。
+
+操作者首次登录时，控制台会询问智能体的密钥是否属于他们。检测会继续进行，不会中断。只有购买需要等待回答。参见[身份验证](/docs/authentication)。

@@ -1,0 +1,65 @@
+---
+title: Autenticação
+description: As chaves, o login e como substituir uma chave.
+---
+
+Envie sua chave de API em cada requisição:
+
+```http
+Authorization: Bearer mxp_0123456789abcdef0123456789abcdef
+```
+
+O header `X-API-Key: mxp_...` também funciona. Uma chave começa com `mxp_` e tem 32 caracteres depois
+disso. Mantenha-a no seu servidor: uma chave em uma página da web ou em um app fica visível para todo mundo.
+
+## Obter uma chave
+
+| Forma | Indicada para |
+| --- | --- |
+| [Painel](/dashboard/keys) | uma pessoa; até 10 chaves, cada uma com um nome |
+| Conectar um app | Claude, ChatGPT, Cursor e outros [clientes MCP](/docs/mcp); o app recebe a própria chave quando você o autoriza |
+| `POST /v1/signup` | um agente ou um script; uma chave, na resposta e por e-mail |
+| `npx mxprobe signup you@company.com` | a ferramenta de linha de comando e o servidor MCP; salva a chave ali |
+
+A chave completa é exibida uma única vez. Guardamos apenas um hash dela, então não podemos exibi-la de novo.
+
+`POST /v1/signup` funciona uma vez para cada endereço. Se o endereço já tem uma conta, a resposta é
+`409 already_registered`: entre no painel com esse endereço e crie uma nova chave.
+
+## Entrar no painel
+
+Digite seu endereço de e-mail e você recebe um código de 8 dígitos. O código funciona por 10 minutos, uma vez.
+Não há senha. Se o endereço não tem uma conta, o primeiro login cria uma.
+
+Se a página mostrar “Continuar com o Google”, você pode usar essa opção em vez do código. O Google nos informa
+o seu endereço de e-mail e que ele é seu, e nada mais é guardado. A conta é a mesma: ela pertence ao
+endereço de e-mail.
+
+Você continua conectado por até 30 dias nesse navegador. “Sair” encerra a sessão no servidor.
+
+## Apps que você conectou
+
+Um app que você conecta via [MCP](/docs/mcp) recebe a própria chave de API, com o nome do app. Ela
+aparece na lista de [chaves de API](/dashboard/keys), com o dia do último uso. Para encerrar o acesso
+do app, revogue a chave. Ela para imediatamente.
+
+## Chaves que você não criou
+
+Qualquer pessoa pode chamar `POST /v1/signup` com o seu endereço. Quem fez essa chamada tem a chave, mas
+só você pode entrar. No seu primeiro login, o painel mostra essa chave com a pergunta “Esta chave
+é sua?”:
+
+- **Manter** se foi você ou seu agente que a criou.
+- **Revogar** se você não a conhece. Ela para imediatamente.
+
+Até você responder, um pagamento não pode começar com essa chave: a API responde
+`409 unconfirmed_key`, e o link de pagamento da chave leva ao painel. Assim, ninguém pode fazer você
+pagar por uma chave que está com outra pessoa.
+
+## Substituir uma chave
+
+1. Crie uma nova chave no [painel](/dashboard/keys).
+2. Coloque-a no seu programa.
+3. Observe o “Último uso” da chave antiga e revogue-a quando ela não for mais usada.
+
+Todas as chaves de uma conta usam o mesmo saldo. Uma chave revogada recebe `403 key_revoked`.

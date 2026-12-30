@@ -1,0 +1,52 @@
+---
+title: Vérifications
+description: Les deux étapes derrière un verdict, et chaque champ de checks.
+---
+
+## Deux étapes
+
+1. **DNS.** Le domaine existe-t-il, et a-t-il un serveur de messagerie ? Cette étape suffit à trouver tous
+   les domaines qui ne peuvent pas recevoir d’e-mails.
+2. **La sonde de boîtes mail.** Notre serveur se connecte au serveur de messagerie du domaine, nomme
+   l’adresse comme destinataire, lit la réponse et se déconnecte avant l’envoi du moindre message. Il pose
+   aussi la question pour une boîte mail aléatoire, afin de trouver les domaines catch-all.
+
+L’API hébergée fait les deux. L’[outil en ligne de commande](/docs/cli) et le [serveur MCP local](/docs/mcp#on-your-machine) font la
+première étape sur votre machine, gratuitement, et n’envoient à l’API que les adresses qui l’ont réussie.
+
+## Les champs
+
+| Champ | Valeur | Signification |
+| --- | --- | --- |
+| `syntax` | true ou false | l’adresse a une forme valide |
+| `mx` | texte ou null | le serveur de messagerie interrogé ; null s’il n’y en a pas |
+| `provider` | texte ou null | qui exploite le serveur de messagerie, d’après son nom ; null si ce n’est pas connu |
+| `smtp` | texte | le résultat de la sonde de boîtes mail, voir ci-dessous |
+| `catch_all` | true, false, null | le domaine accepte n’importe quelle boîte mail ; null si cela n’a pas été testé |
+
+### smtp
+
+| Valeur | Signification |
+| --- | --- |
+| `skipped` | la première étape a déjà donné la réponse, ou seule la vérification DNS gratuite a été exécutée |
+| `accepted` | le serveur a accepté l’adresse |
+| `rejected` | le serveur a dit que la boîte mail n’existe pas ou qu’elle est désactivée |
+| `refused` | le serveur a refusé la sonde, par exemple à cause d’une liste de blocage ; cela ne concerne pas la boîte mail |
+| `deferred` | le serveur a demandé de réessayer plus tard |
+| `unreachable` | pas de connexion ; le crédit est remboursé |
+| `dropped` | le serveur a fermé la connexion pendant la sonde |
+
+### provider
+
+`gmail`, `google_workspace`, `microsoft_365`, `outlook`, `yahoo`, `icloud`, `mailru`, `yandex`,
+`zoho`, `proton`, `fastmail`, `privateemail`, `godaddy`, ou une passerelle de sécurité : `proofpoint`,
+`mimecast`, `barracuda`, `cisco`.
+
+Le fournisseur est donné à titre d’information. Il ne change jamais le verdict. Il vous aide à évaluer un
+`hold` : une passerelle de sécurité accepte souvent toutes les adresses et décide plus tard.
+
+## Ce que nous conservons
+
+Les adresses et les résultats restent 24 heures dans un journal pour le débogage, puis ils sont supprimés.
+Seul le serveur de messagerie de l’adresse voit l’adresse. Plus de détails dans la
+[politique de confidentialité](/privacy).

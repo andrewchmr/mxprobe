@@ -1,0 +1,81 @@
+---
+title: CLI と Node
+description: シェルや Node からアドレスをチェックします。お使いのマシンでの DNS チェックは無料です。
+---
+
+npm の `mxprobe` パッケージには、コマンドラインツール、[MCP サーバー](/docs/mcp)、Node クライアントが入っています。Node 20 以降が必要です。ライセンスは MIT で、コードは [GitHub](https://github.com/andrewchmr/mxprobe) にあります。
+
+## コマンドライン
+
+```bash
+npx mxprobe check hello@example.com ops@example.org
+```
+
+これは無料の DNS チェックです。お使いのマシンで動き、キーは不要です。メールサーバーにメールボックスも問い合わせるには、`--hosted` を付けます。
+
+```bash
+npx mxprobe signup you@company.com
+npx mxprobe check --hosted hello@example.com
+```
+
+| コマンド | 機能 |
+| --- | --- |
+| `check <email>...` | 無料の DNS チェック |
+| `check --hosted <email>...` | メールボックスのチェックも行う。残ったアドレス 1 件につき 1 クレジット |
+| `check --file list.txt` | ファイルからアドレスを読み込む（1 行に 1 件） |
+| `check --json ...` | 結果を JSON で出力する |
+| `signup <email>` | キーを作成して保存する |
+| `balance` | 残りのクレジットを表示する |
+| `buy [--packs N]` | 支払いリンクを出力する |
+| `mcp` | MCP サーバーを起動する |
+
+ツールは、まず `MXPROBE_API_KEY`、次に `signup` が書き込んだファイルからキーを探します。
+
+`--hosted` を付ける場合、1 回の実行でチェックするアドレスは 100 件以下にしてください。制限は毎分 60 回のチェックで、API が待つよう求めるとツールは停止します。それより長いリストには、[一括チェック](/docs/batch)のループを使ってください。
+
+`check --smtp` は、お使いのマシンから直接、キーなしでメールサーバーに問い合わせます。外向きのポート 25 が必要ですが、ほとんどの家庭用ネットワークとクラウドではブロックされています。
+
+## Node
+
+```bash
+npm install mxprobe
+```
+
+```js
+import { createClient, checkEmails } from 'mxprobe';
+
+const client = createClient({ apiKey: process.env.MXPROBE_API_KEY });
+
+// The hosted check.
+const { results, credits_left } = await client.verify(['hello@example.com']);
+
+// The free DNS check first, and then the hosted check for the addresses that are left.
+const out = await checkEmails(['hello@example.com', 'x@no-such-domain.example'], {
+  hosted: true,
+  client,
+});
+console.log(out.summary);
+```
+
+型定義はパッケージに含まれています。`mxprobe-core` はエンジンだけのパッケージで、DNS チェックとメールボックスプローブが入っており、依存パッケージはありません。
+
+## ほかの言語
+
+公式クライアントはこれだけです。API で重要な呼び出しは 1 つなので、`fetch`、`requests`、`curl` で十分です。
+
+```python
+import os
+import requests
+
+r = requests.post(
+    "https://api.mxprobe.dev/v1/verify",
+    headers={"Authorization": f"Bearer {os.environ['MXPROBE_API_KEY']}"},
+    json={"emails": ["hello@example.com"]},
+    timeout=120,
+)
+r.raise_for_status()
+for item in r.json()["results"]:
+    print(item["email"], item["action"], item["reason"])
+```
+
+[openapi.json](https://mxprobe.dev/openapi.json) からクライアントを生成することもできます。

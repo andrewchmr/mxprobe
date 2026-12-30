@@ -1,0 +1,70 @@
+---
+title: 积分
+description: 检测的费用，哪些免费，以及余额为零时会发生什么。
+---
+
+1 个积分对应检测一个地址。100 个积分免费，之后每个积分包包含 10,000 个积分，价格 US$9。一次付款，无需订阅，积分永不过期。
+
+## 哪些项目消耗积分
+
+| 项目 | 积分 |
+|---|---|
+| 语法有效的地址：`send`、`hold` 或 `kill` | 1 |
+| 有语法错误的地址 | 0 |
+| 同一次调用中再次出现的同一地址 | 0 |
+| 无法连接到其邮件服务器的地址 | 1，在同一个响应中退还 |
+| 失败的请求 | 0 |
+| 在本地用命令行工具或 MCP 服务器进行的 DNS 检测 | 0 |
+
+`POST /v1/verify` 的每个响应都包含 `credits_used`（退还之后的数值）和 `credits_left`。
+
+`hold` 消耗 1 个积分，因为已经询问了邮件服务器，并且它做出了答复。唯一的例外是无法连接到的服务器：此时 `checks.smtp` 为 `unreachable`。
+
+## 免费检测
+
+新账户获得 100 个积分：每个 IP 地址 30 天内一次，每个公司域名一次。未获得免费积分的账户从 0 开始，购买后的使用方式相同。
+
+## 余额为零时
+
+如果调用所需的积分超过您的余额，整个调用都会被拒绝，不收取任何费用：
+
+```json
+{
+  "error": "insufficient_credits",
+  "message": "This call needs 100 credits and the key has 40.",
+  "credits_left": 40,
+  "needed": 100,
+  "checkout_url": "https://api.mxprobe.dev/v1/buy/...",
+  "checkout_hint": "..."
+}
+```
+
+`checkout_url` 是该密钥的付款链接。由人打开并付款。该链接永不过期，也不会显示密钥。
+
+余额低于 20 时，您会收到一封邮件。
+
+## 购买积分
+
+| 方式 | 说明 |
+|---|---|
+| [控制台](/dashboard/billing) | 选择 1、5、10 或 50 个积分包 |
+| `npx mxprobe buy --packs 2` | 输出一个链接 |
+| `POST /v1/credits/checkout {"packs": 2}` | 返回一个链接；1 至 100 个积分包 |
+| `GET /v1/buy/{token}?packs=2` | 该密钥的付款链接，即余额响应中的 `buy_url` |
+
+付款由 Stripe 处理。Stripe 确认后，积分会立即计入账户，通常只需几秒，并会发送确认邮件。
+
+## 退款
+
+最近 14 天内购买的积分包中，未使用的积分可申请退款，请发邮件至 [hello@mxprobe.dev](mailto:hello@mxprobe.dev)。已使用的积分不予退款。
+
+## 速率限制 [#rate-limits]
+
+| 调用 | 限制 |
+|---|---|
+| `POST /v1/verify` | 每个账户每分钟 60 次检测，一次最多 100 个 |
+| `POST /v1/signup` | 每个 IP 地址每小时 10 次请求，每天 3 个新账户 |
+| `POST /v1/login` | 每分钟 1 个验证码，每小时 5 个验证码 |
+| `GET /v1/buy/{token}` | 每个 IP 地址每小时 10 次 |
+
+超出限制时，响应为 `429`，并附带 `retry_after_seconds` 和 `Retry-After` 响应头。[批量检测](/docs/batch)介绍了如何检测长列表。

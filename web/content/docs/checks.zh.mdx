@@ -1,0 +1,43 @@
+---
+title: 检测
+description: 判定背后的两个步骤，以及 checks 中的每个字段。
+---
+
+## 两个步骤
+
+1. **DNS**：域名是否存在，是否有邮件服务器？仅这一步就能找出所有无法接收邮件的域名。
+2. **邮箱探测**：我们的服务器连接到该域名的邮件服务器，将该地址指定为收件人，读取答复，并在发送任何邮件之前断开连接。它还会询问一个随机邮箱，以识别 catch-all 域名。
+
+托管的 API 会执行这两个步骤。[命令行工具](/docs/cli)和 [本地 MCP 服务器](/docs/mcp#on-your-machine)在本地免费执行第一步，只将通过这一步的地址发送到 API。
+
+## 字段
+
+| 字段 | 值 | 含义 |
+|---|---|---|
+| `syntax` | true 或 false | 地址的格式有效 |
+| `mx` | 文本或 null | 所询问的邮件服务器；如果没有则为 null |
+| `provider` | 文本或 null | 邮件服务器的运营方，根据服务器名称判断；如果未知则为 null |
+| `smtp` | 文本 | 邮箱探测的结果，见下文 |
+| `catch_all` | true、false、null | 该域名接受任何邮箱；如果未测试则为 null |
+
+### smtp
+
+| 值 | 含义 |
+|---|---|
+| `skipped` | 第一步已经得出结果，或只运行了免费的 DNS 检测 |
+| `accepted` | 服务器接受了该地址 |
+| `rejected` | 服务器表示该邮箱不存在或已停用 |
+| `refused` | 服务器拒绝了探测，例如因为黑名单；与该邮箱无关 |
+| `deferred` | 服务器要求稍后再试 |
+| `unreachable` | 无法连接；积分会退还 |
+| `dropped` | 服务器在探测过程中关闭了连接 |
+
+### provider
+
+`gmail`、`google_workspace`、`microsoft_365`、`outlook`、`yahoo`、`icloud`、`mailru`、`yandex`、`zoho`、`proton`、`fastmail`、`privateemail`、`godaddy`，或安全网关：`proofpoint`、`mimecast`、`barracuda`、`cisco`。
+
+provider 仅供参考，绝不会改变判定。它可以帮助您权衡 `hold`：安全网关通常会接受所有地址，之后再做决定。
+
+## 我们保留的数据
+
+地址和结果会在日志中保留 24 小时用于调试，然后被删除。只有该地址的邮件服务器会看到该地址。更多信息见[隐私政策](/privacy)。

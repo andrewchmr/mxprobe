@@ -1,0 +1,50 @@
+---
+title: Erros
+description: Códigos de status, códigos de erro e o que fazer.
+---
+
+Os erros são JSON com um `error` estável e uma `message` para uma pessoa. Nenhum erro é cobrado.
+
+```json
+{
+  "error": "rate_limited",
+  "message": "60 checks a minute per account",
+  "retry_after_seconds": 42
+}
+```
+
+Baseie-se em `error`, nunca em `message`. O código não muda; a mensagem pode mudar.
+
+| Status | Código | Significado | O que fazer |
+| --- | --- | --- | --- |
+| 400 | `invalid_json` | o body não é JSON | corrija a requisição |
+| 400 | `no_emails` | não há `emails` nem `email` no body | corrija a requisição |
+| 400 | `too_many_emails` | mais endereços do que `max` | envie grupos de 100 |
+| 400 | `invalid_emails` | uma entrada não é texto | corrija a requisição |
+| 400 | `invalid_email` | cadastro ou login com um endereço que não é válido | corrija o endereço |
+| 401 | `missing_api_key` | nenhuma chave | confira o header |
+| 401 | `invalid_api_key` | a chave não existe | confira a chave |
+| 402 | `insufficient_credits` | a chamada precisa de mais créditos do que você tem | mostre `checkout_url` a uma pessoa |
+| 403 | `key_revoked` | a chave foi revogada | crie uma nova chave no painel |
+| 403 | `sign_in_required` | só uma pessoa conectada pode fazer isto, não uma chave | use o painel |
+| 404 | `unknown_link` | o link de pagamento não existe | obtenha um novo em `GET /v1/balance` |
+| 409 | `already_registered` | o endereço já tem uma conta | entre e crie uma chave |
+| 409 | `unconfirmed_key` | o dono ainda não disse que esta chave é dele | o dono abre a [página de chaves](/dashboard/keys) |
+| 409 | `too_many_keys` | a conta tem 10 chaves | revogue uma |
+| 413 | `body_too_large` | o body tem mais de 64 KB | envie menos endereços |
+| 422 | `disposable_domain` | cadastro com um endereço descartável | use um endereço que você vai manter |
+| 422 | `undeliverable_email` | cadastro com um endereço que não pode receber e-mail | corrija o endereço |
+| 429 | `rate_limited` | acima de um [limite de taxa](/docs/credits#rate-limits) | aguarde `retry_after_seconds` |
+| 429 | `too_many_signups` | muitas contas novas a partir deste endereço IP hoje | tente amanhã |
+| 503 | `payments_not_configured` | os pagamentos estão desativados | tente mais tarde |
+| 503 | `mail_failed` | não foi possível enviar o código de login | tente novamente |
+
+## Quando tentar novamente
+
+- `429`: aguarde `retry_after_seconds` e envie a mesma requisição de novo. O header `Retry-After` tem
+  o mesmo número.
+- `5xx` ou nenhuma resposta: tente até três vezes, depois de 2, 4 e 8 segundos.
+- Outros `4xx`: não tente novamente. A mesma requisição dá a mesma resposta.
+
+Um endereço que não pode ser verificado não é um erro. A requisição retorna `200`, e o resultado desse endereço
+é `hold` com o motivo.

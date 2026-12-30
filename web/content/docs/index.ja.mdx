@@ -1,0 +1,84 @@
+---
+title: クイックスタート
+description: 2 分で最初のチェックができます。
+---
+
+MX Probe は、メールアドレスがメールを受信できるかどうかを答える HTTP API です。アドレスごとに `send`、`hold`、`kill` のいずれか 1 つの指示を返し、その理由を 1 文で示します。1 クレジットでアドレス 1 件をチェックできます。失敗したリクエストは無料です。プローブがメッセージを送信することはありません。
+
+## 1. キーを取得する
+
+[mxprobe.dev/dashboard](https://mxprobe.dev/dashboard) にメールアドレスでログインします。パスワードは不要で、8 桁のコードがメールで届きます。そこでキーを作成してください。新しいアカウントには、最初から 100 回の無料チェックが付いています。
+
+Claude、ChatGPT、Cursor などの MCP クライアントでは、キーは不要です。[ホスト型の MCP サーバー](/docs/mcp)を接続すると、サーバーがログインを案内します。
+
+エージェントは、1 回の呼び出しでキーを取得できます。キーはレスポンスに入り、同じものがメールでも届きます。
+
+```bash
+curl https://api.mxprobe.dev/v1/signup \
+  -H "Content-Type: application/json" \
+  -d '{"email": "you@company.com"}'
+```
+
+## 2. アドレスをチェックする
+
+キーは `Authorization` ヘッダーで送ります。
+
+```bash
+curl https://api.mxprobe.dev/v1/verify \
+  -H "Authorization: Bearer <your key>" \
+  -H "Content-Type: application/json" \
+  -d '{"emails": ["hello@example.com"]}'
+```
+
+```json
+{
+  "results": [
+    {
+      "email": "hello@example.com",
+      "action": "send",
+      "verdict": "OK",
+      "reason": "mailbox accepted by aspmx.l.google.com",
+      "checks": {
+        "syntax": true,
+        "mx": "aspmx.l.google.com",
+        "provider": "google_workspace",
+        "smtp": "accepted",
+        "catch_all": false
+      }
+    }
+  ],
+  "summary": { "send": 1, "hold": 0, "kill": 0, "total": 1 },
+  "credits_used": 1,
+  "credits_left": 99
+}
+```
+
+## 3. 答えに従って動く
+
+| アクション | すること |
+| --- | --- |
+| `send` | 送信します。メールサーバーがメールボックスを受け入れました。 |
+| `hold` | 答えは確実ではありません。バウンス（不達）になってもかまわない場合だけ送信します。 |
+| `kill` | 決して送信しません。ドメインにメールサーバーがないか、メールボックスが存在しません。 |
+
+すべてのルールは[判定](/docs/verdicts)にあります。
+
+## エンドポイント
+
+| エンドポイント | 機能 | クレジット |
+| --- | --- | --- |
+| `POST /v1/verify` | 最大 100 件のアドレスをチェックする | アドレス 1 件につき 1 |
+| `POST /v1/signup` | アカウントとキーを作成する | 0 |
+| `GET /v1/balance` | 残りのクレジットと支払いリンクを返す | 0 |
+| `POST /v1/credits/checkout` | 1 から 100 パックの支払い用リンクを返す | 0 |
+| `GET /status` | API とメールボックスプローブの現在の稼働状況を返す。キーは不要 | 0 |
+
+1 日ごとのチェック、購入、キーは[ダッシュボード](/dashboard)で確認できます。
+
+すべてのパラメーターとレスポンスは [API リファレンス](/reference)に、ツール向けには [openapi.json](https://mxprobe.dev/openapi.json) にあります。
+
+## 次のステップ
+
+- エージェントから使う：[MCP サーバー](/docs/mcp)と[エージェント向けガイド](/docs/agents)
+- リストをチェックする：[一括チェック](/docs/batch)
+- シェルや Node から使う：[CLI と Node](/docs/cli)

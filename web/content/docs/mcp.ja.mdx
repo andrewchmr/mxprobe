@@ -1,0 +1,130 @@
+---
+title: MCP サーバー
+description: Claude、ChatGPT、Cursor、Codex などのクライアントを接続し、ツールとしてアドレスをチェックします。
+---
+
+ホスト型の MCP サーバーのアドレスは 1 つです。
+
+```text
+https://api.mxprobe.dev/mcp
+```
+
+クライアントがブラウザを開くので、ログインして接続を許可します。キーをコピーする必要はありません。同じツールは、[お使いのマシンで動く](#on-your-machine)パッケージでも使えます。
+
+## Claude Code
+
+```bash
+claude mcp add --transport http mxprobe https://api.mxprobe.dev/mcp
+```
+
+次に Claude Code で `/mcp` と入力し、`mxprobe` を選んで、ブラウザで接続を許可します。
+
+## Claude.ai と Claude Desktop
+
+設定でコネクタを開き、アドレス `https://api.mxprobe.dev/mcp` をカスタムコネクタとして追加します。ログインと接続の許可を求められます。
+
+## ChatGPT
+
+Web 版の有料プランで、設定から開発者モードをオンにします。次に `https://api.mxprobe.dev/mcp` を OAuth 付きのカスタム MCP サーバーとして追加します。
+
+## Cursor とほかのクライアント
+
+これをクライアントの MCP 設定に追加します。Cursor の場合は `~/.cursor/mcp.json` です。
+
+```json
+{
+  "mcpServers": {
+    "mxprobe": {
+      "url": "https://api.mxprobe.dev/mcp"
+    }
+  }
+}
+```
+
+クライアントがログインできない場合は、[API キー](/dashboard/keys)を送ります。
+
+```json
+{
+  "mcpServers": {
+    "mxprobe": {
+      "url": "https://api.mxprobe.dev/mcp",
+      "headers": { "x-api-key": "<your key>" }
+    }
+  }
+}
+```
+
+## Codex
+
+```bash
+codex mcp add mxprobe --url https://api.mxprobe.dev/mcp
+codex mcp login mxprobe
+```
+
+キーを使う場合は、`~/.codex/config.toml` に次のように書きます。
+
+```toml
+[mcp_servers.mxprobe]
+url = "https://api.mxprobe.dev/mcp"
+http_headers = { "x-api-key" = "<your key>" }
+```
+
+## ツール
+
+| ツール | 入力 | 機能 | クレジット |
+| --- | --- | --- | --- |
+| `verify_email` | `email` | アドレス 1 件をチェックする | 1 |
+| `verify_batch` | `emails` | 最大 100 件のアドレスをチェックする | アドレス 1 件につき 1 |
+| `balance` | なし | 残りのクレジットを返す | 0 |
+| `buy_credits` | `packs?` | 人に渡す支払いリンクを返す。支払いは行わない | 0 |
+
+ツールは、アカウントのクレジットと制限（毎分 60 回のチェック）を使います。API と同じく、メールサーバーに接続できなかったチェックのクレジットは返還します。
+
+## 許可する内容
+
+ブラウザのページには、アプリの名前、アクセス権を受け取るアドレス、ご自身のアカウントが表示されます。名前はアプリが申告したものなので、アドレスを確認してください。ご自身で接続を始めた場合のみ続けてください。
+
+アプリには専用の API キーが発行されます。キーにはアプリの名前が付き、[API キー](/dashboard/keys)に表示されます。このキーでは、アドレスのチェック、残高の確認、支払いリンクの作成ができます。ダッシュボードへのログイン、ほかのキーの作成、支払いはできません。キーに有効期限はないため、アプリを使わなくなったら取り消してください。同じアプリをもう一度接続すると、新しいキーが古いキーに置き換わります。
+
+クライアントを開発する方向け：サーバーは、セッションなしの Streamable HTTP に対応しています。ログインは PKCE と動的クライアント登録を使う OAuth 2.1 で、詳細は [/.well-known/oauth-protected-resource](https://api.mxprobe.dev/.well-known/oauth-protected-resource) に記載されています。
+
+## お使いのマシンで動かす [#on-your-machine]
+
+npm の `mxprobe` パッケージには、お使いのマシンで動き、クライアントと stdio で通信する MCP サーバーが入っています。Node 20 以降が必要です。キーもアカウントも不要な、無料の DNS チェックに使ってください。
+
+```bash
+claude mcp add mxprobe -- npx -y mxprobe mcp
+```
+
+または、Claude Code でプラグインとして追加します。
+
+```text
+/plugin marketplace add andrewchmr/mxprobe
+/plugin install mxprobe@mxprobe
+```
+
+ほかのクライアントの場合：
+
+```json
+{
+  "mcpServers": {
+    "mxprobe": {
+      "command": "npx",
+      "args": ["-y", "mxprobe", "mcp"],
+      "env": { "MXPROBE_API_KEY": "<your key>" }
+    }
+  }
+}
+```
+
+キーがない場合、2 つの verify ツールは無料の DNS チェックを行います。キーがある場合は、1 件につき 1 クレジットで、メールサーバーにメールボックスも問い合わせます。サーバーは、まず `MXPROBE_API_KEY`、次に `npx mxprobe signup` が書き込んだファイルからキーを探します。
+
+このサーバーにはホスト型サーバーと同じツールがあり、次の点が異なります。
+
+- `verify_email` と `verify_batch` には、入力 `hosted?` があります。無料の DNS チェックだけを使うには `false` にします。
+- `verify_batch` は、DNS チェックでは最大 500 件のアドレスを受け取ります。メールボックスのチェックでは、1 回の呼び出しで送るのは 100 件以下にし、その後は待ってください。制限は毎分 60 回のチェックです。無効なドメインは無料です。
+- `signup` は、メールアドレスからキーを作成してマシンに保存し、そのアドレスにもメールで送ります。そのため、エージェントはキーなしで始めて、自分で取得できます。
+
+一括チェックの途中でクレジットがなくなっても、すべてのアドレスの結果が返ります。`out_of_credits` には、プローブしなかったアドレスの数と支払いリンクが入ります。
+
+パッケージは MCP レジストリに `dev.mxprobe/mxprobe` として登録されています。同じセットアップ用のコマンドは、ダッシュボードの [MCP](/dashboard/mcp) にもあります。

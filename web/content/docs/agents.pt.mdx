@@ -1,0 +1,54 @@
+---
+title: Para agentes de IA
+description: O ciclo completo para um agente e um texto para colar nas instruções dele.
+---
+
+Um agente pode fazer tudo, menos pagar. Ele obtém uma chave, verifica endereços, vê o saldo e mostra
+um link de pagamento ao operador dele quando os créditos acabam.
+
+## O ciclo
+
+1. `POST /v1/signup` com o endereço de e-mail do operador. Guarde `api_key`: ela é exibida uma única vez.
+2. `POST /v1/verify` antes de cada envio.
+3. Aja de acordo com `action`: `send`, `hold` ou `kill`.
+4. Com `402`, mostre `checkout_url` ao operador. Uma pessoa paga ali, e os créditos entram na
+   conta. Depois envie a mesma chamada de novo.
+5. Com `429`, aguarde `retry_after_seconds`.
+
+Com o [servidor MCP hospedado](/docs/mcp), uma pessoa autoriza a conexão uma vez no navegador. Depois
+as ferramentas `verify_email`, `verify_batch`, `balance` e `buy_credits` fazem as etapas 2 a 4. O servidor
+MCP que roda na sua máquina também tem a ferramenta `signup` para a etapa 1.
+
+## Texto para o seu agente
+
+Cole isto nas instruções do seu agente:
+
+```text
+Before you send an email, check the address with MX Probe (tool verify_email, or
+POST https://api.mxprobe.dev/v1/verify).
+- action "send": send the message.
+- action "hold": do not send. Tell me the address and the reason, and ask me.
+- action "kill": never send to this address. Remove it from the list.
+If the credits are used, show me checkout_url. Do not try to pay.
+Do not check the same address two times in one day.
+```
+
+## Versões em texto destas páginas
+
+| Endereço | Conteúdo |
+| --- | --- |
+| [/llms.txt](https://mxprobe.dev/llms.txt) | uma lista curta de todas as páginas |
+| [/llms-full.txt](https://mxprobe.dev/llms-full.txt) | toda a documentação em um arquivo |
+| `/docs/<page>.md` | uma página, por exemplo [/docs/errors.md](https://mxprobe.dev/docs/errors.md) |
+| [/openapi.json](https://mxprobe.dev/openapi.json) | o contrato, OpenAPI 3.1 |
+| [api.mxprobe.dev](https://api.mxprobe.dev) | a API descreve a si mesma |
+
+## Use o endereço certo no cadastro
+
+Faça o cadastro com um endereço que uma pessoa lê. A chave, os recibos e o aviso de créditos baixos vão
+para lá, e só essa pessoa pode entrar no [painel](/dashboard). Endereços em domínios descartáveis
+são recusados.
+
+Quando o operador entra pela primeira vez, o painel pergunta se a chave do agente é dele.
+As verificações continuam sem interrupção. Só uma compra espera a resposta. Veja
+[Autenticação](/docs/authentication).

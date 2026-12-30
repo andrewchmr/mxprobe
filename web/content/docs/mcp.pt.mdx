@@ -1,0 +1,150 @@
+---
+title: Servidor MCP
+description: Conecte o Claude, o ChatGPT, o Cursor, o Codex ou outro cliente e verifique endereços com uma ferramenta.
+---
+
+O servidor MCP hospedado está em um único endereço:
+
+```text
+https://api.mxprobe.dev/mcp
+```
+
+O seu cliente abre o navegador, você faz login e autoriza a conexão. Não há chave para copiar.
+As mesmas ferramentas também estão em um pacote npm que [roda na sua máquina](#on-your-machine).
+
+## Claude Code
+
+```bash
+claude mcp add --transport http mxprobe https://api.mxprobe.dev/mcp
+```
+
+Depois digite `/mcp` no Claude Code, escolha `mxprobe` e autorize a conexão no navegador.
+
+## Claude.ai e Claude Desktop
+
+Em Configurações, abra Conectores e adicione um conector personalizado com o endereço
+`https://api.mxprobe.dev/mcp`. O Claude faz o seu login e pede que você autorize a conexão.
+
+## ChatGPT
+
+Na web, com um plano pago: ative o modo de desenvolvedor em Configurações. Depois adicione
+`https://api.mxprobe.dev/mcp` como servidor MCP personalizado com OAuth.
+
+## Cursor e outros clientes
+
+Adicione isto à configuração MCP do cliente, no caso do Cursor `~/.cursor/mcp.json`:
+
+```json
+{
+  "mcpServers": {
+    "mxprobe": {
+      "url": "https://api.mxprobe.dev/mcp"
+    }
+  }
+}
+```
+
+Se o seu cliente não consegue fazer login, envie uma [chave de API](/dashboard/keys):
+
+```json
+{
+  "mcpServers": {
+    "mxprobe": {
+      "url": "https://api.mxprobe.dev/mcp",
+      "headers": { "x-api-key": "<your key>" }
+    }
+  }
+}
+```
+
+## Codex
+
+```bash
+codex mcp add mxprobe --url https://api.mxprobe.dev/mcp
+codex mcp login mxprobe
+```
+
+Ou com uma chave, em `~/.codex/config.toml`:
+
+```toml
+[mcp_servers.mxprobe]
+url = "https://api.mxprobe.dev/mcp"
+http_headers = { "x-api-key" = "<your key>" }
+```
+
+## Ferramentas
+
+| Ferramenta | Entrada | O que faz | Créditos |
+| --- | --- | --- | --- |
+| `verify_email` | `email` | verifica um endereço | 1 |
+| `verify_batch` | `emails` | verifica até 100 endereços | 1 por endereço |
+| `balance` | nenhuma | os créditos que restam | 0 |
+| `buy_credits` | `packs?` | fornece um link de pagamento para uma pessoa; não paga | 0 |
+
+As ferramentas usam os créditos e os limites da sua conta: 60 verificações por minuto. Uma verificação cujo
+servidor de e-mail estava inacessível é reembolsada, como na API.
+
+## O que você autoriza
+
+A página no navegador mostra o nome do app, o endereço que recebe o acesso e a sua conta.
+O nome vem do app, então confira o endereço. Continue só se foi você que iniciou a
+conexão.
+
+O app recebe a própria chave de API. A chave tem o nome do app, e você a vê em
+[Chaves de API](/dashboard/keys). Ela pode verificar endereços, ver o saldo e criar um link de pagamento. Ela não pode
+entrar no painel, criar outras chaves nem pagar. Ela não tem data de validade: revogue-a quando não usar mais
+o app. Se você conectar o mesmo app de novo, a nova chave substitui a antiga.
+
+Para quem escreve um cliente: o servidor fala Streamable HTTP sem sessões. O login é
+OAuth 2.1 com PKCE e registro dinâmico de clientes, e
+[/.well-known/oauth-protected-resource](https://api.mxprobe.dev/.well-known/oauth-protected-resource)
+o descreve.
+
+## Na sua máquina [#on-your-machine]
+
+O pacote npm `mxprobe` tem um servidor MCP que roda na sua máquina e fala com o cliente via
+stdio. Ele requer Node 20 ou mais recente. Use-o para a verificação de DNS gratuita, que não precisa de chave nem de conta.
+
+```bash
+claude mcp add mxprobe -- npx -y mxprobe mcp
+```
+
+Ou como um plugin, no Claude Code:
+
+```text
+/plugin marketplace add andrewchmr/mxprobe
+/plugin install mxprobe@mxprobe
+```
+
+Para outros clientes:
+
+```json
+{
+  "mcpServers": {
+    "mxprobe": {
+      "command": "npx",
+      "args": ["-y", "mxprobe", "mcp"],
+      "env": { "MXPROBE_API_KEY": "<your key>" }
+    }
+  }
+}
+```
+
+Sem uma chave, as duas ferramentas de verificação fazem a verificação de DNS gratuita. Com uma chave, elas também perguntam ao servidor de e-mail
+sobre a caixa de e-mail, por 1 crédito cada. O servidor procura a chave em `MXPROBE_API_KEY` e depois no
+arquivo que o `npx mxprobe signup` grava.
+
+Este servidor tem as ferramentas do servidor hospedado, com estas diferenças:
+
+- `verify_email` e `verify_batch` têm a entrada `hosted?`. Defina-a como `false` para usar só a verificação de DNS
+  gratuita.
+- `verify_batch` aceita até 500 endereços para a verificação de DNS. Para a verificação da caixa de e-mail, não envie mais de
+  100 em uma chamada e depois aguarde: o limite é de 60 verificações por minuto. Domínios mortos não custam nada.
+- `signup` cria uma chave a partir de um endereço de e-mail, salva a chave na máquina e a envia por e-mail para o endereço. Assim, um
+  agente pode começar sem chave e obter uma sozinho.
+
+Se os créditos acabarem durante um lote, você ainda recebe todos os resultados. `out_of_credits` diz quantos endereços
+não foram sondados e traz o link de pagamento.
+
+O pacote está no registro MCP como `dev.mxprobe/mxprobe`. O painel tem as mesmas linhas de configuração em
+[MCP](/dashboard/mcp).

@@ -1,0 +1,51 @@
+---
+title: Prüfungen
+description: Die zwei Schritte hinter einem Verdict und jedes Feld in checks.
+---
+
+## Zwei Schritte
+
+1. **DNS.** Existiert die Domain, und hat sie einen Mailserver? Schon dieser Schritt findet jede Domain,
+   die keine E-Mails empfangen kann.
+2. **Die Postfachabfrage.** Unser Server verbindet sich mit dem Mailserver der Domain, nennt die Adresse als
+   Empfänger, liest die Antwort und trennt die Verbindung, bevor eine Nachricht gesendet wird. Er fragt auch nach einem
+   zufälligen Postfach, um Catch-all-Domains zu finden.
+
+Die gehostete API macht beides. Das [Kommandozeilen-Tool](/docs/cli) und der [lokale MCP-Server](/docs/mcp#on-your-machine) machen den
+ersten Schritt kostenlos auf Ihrem Rechner und senden nur die Adressen an die API, die ihn bestehen.
+
+## Die Felder
+
+| Feld | Wert | Bedeutung |
+| ---- | ---- | --------- |
+| `syntax` | true oder false | die Adresse hat eine gültige Form |
+| `mx` | Text oder null | der Mailserver, der gefragt wurde; null, wenn es keinen gibt |
+| `provider` | Text oder null | wer den Mailserver betreibt, nach seinem Namen; null, wenn das nicht bekannt ist |
+| `smtp` | Text | das Ergebnis der Postfachabfrage, siehe unten |
+| `catch_all` | true, false, null | die Domain akzeptiert jedes Postfach; null, wenn das nicht getestet wurde |
+
+### smtp
+
+| Wert | Bedeutung |
+| ---- | --------- |
+| `skipped` | der erste Schritt hat die Antwort schon ergeben, oder es lief nur die kostenlose DNS-Prüfung |
+| `accepted` | der Server hat die Adresse akzeptiert |
+| `rejected` | der Server hat gesagt, dass das Postfach nicht existiert oder abgeschaltet ist |
+| `refused` | der Server hat die Abfrage abgelehnt, zum Beispiel wegen einer Blockliste; das sagt nichts über das Postfach |
+| `deferred` | der Server hat um einen späteren Versuch gebeten |
+| `unreachable` | keine Verbindung; der Credit wird erstattet |
+| `dropped` | der Server hat die Verbindung während der Abfrage geschlossen |
+
+### provider
+
+`gmail`, `google_workspace`, `microsoft_365`, `outlook`, `yahoo`, `icloud`, `mailru`, `yandex`,
+`zoho`, `proton`, `fastmail`, `privateemail`, `godaddy` oder ein Sicherheits-Gateway: `proofpoint`,
+`mimecast`, `barracuda`, `cisco`.
+
+Der Anbieter ist nur eine Information. Er ändert das Verdict nie. Er hilft Ihnen, ein `hold` einzuschätzen: Ein
+Sicherheits-Gateway akzeptiert oft jede Adresse und entscheidet später.
+
+## Was wir behalten
+
+Die Adressen und Ergebnisse stehen 24 Stunden lang für die Fehlersuche in einem Log und werden dann gelöscht. Nur
+der Mailserver der Adresse sieht die Adresse. Mehr dazu in der [Datenschutzerklärung](/privacy).
