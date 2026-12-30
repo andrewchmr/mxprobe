@@ -1,0 +1,52 @@
+---
+title: Verdicts
+description: What send, hold and kill mean, and which answers lead to them.
+---
+
+Each result has an `action`, a `verdict` and a `reason`. `action` is the instruction. `verdict` says
+the same as a quality word: `send` is `OK`, `hold` is `WEAK`, `kill` is `DEAD`. Use the one that you
+like. `reason` is one sentence for a person or for a log. Do not parse it: the text can change.
+
+## send
+
+The mail server accepted the mailbox, and it refused a random mailbox on the same domain. So it does
+check its mailboxes, and this one exists.
+
+## hold
+
+There is no proof in either direction. `reason` and `checks` say why:
+
+| What happened                                                | In `checks`                         |
+| ------------------------------------------------------------ | ----------------------------------- |
+| The domain accepts each address (catch-all)                  | `catch_all: true`                   |
+| The domain only forwards mail to another address             | `reason` names the forwarder        |
+| The server refused our probe, not the mailbox                | `smtp: "refused"`                   |
+| The server asked to come back later (greylist)               | `smtp: "deferred"`                  |
+| The server closed the connection                             | `smtp: "dropped"`                   |
+| No server of the domain could be reached                     | `smtp: "unreachable"`, refunded     |
+| The server accepted, but the test for a catch-all could not run | `catch_all: null`                |
+
+What to do with a `hold` depends on your risk:
+
+- **A signup form:** accept it, and send your confirmation mail.
+- **Cold outreach:** send in small groups and watch the bounces, or use another channel.
+- **`deferred`:** check it again after an hour.
+
+## kill
+
+There is proof that mail cannot arrive:
+
+- the address has a syntax error, or
+- the domain does not exist or has no mail server, or
+- the mail server said that this mailbox does not exist or is switched off.
+
+## A refusal is not a kill
+
+Many servers refuse an unknown computer. That says nothing about the mailbox, so it is a `hold`.
+Only an answer that names the mailbox makes a `kill`. This rule keeps real people on your list.
+
+## What no check can tell you
+
+- If one mailbox exists on a catch-all domain.
+- If a server accepts the address now and sends a bounce later. Some do.
+- If the person reads the mailbox, or wants your message.

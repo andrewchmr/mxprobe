@@ -1,0 +1,152 @@
+@import 'tailwindcss';
+/* The typography plugin styles the public pages (terms, privacy, about, contact, vs) under the
+   name site-prose. Fumadocs owns the name prose for the docs: with one name for the two, the
+   light colours of the plugin went on the dark docs page, and each inline code got backticks. */
+@plugin '@tailwindcss/typography' {
+  /* The option name is case-sensitive, and Prettier makes it lower case. */
+  /* prettier-ignore */
+  className: site-prose;
+}
+@import 'fumadocs-ui/css/neutral.css';
+@import 'fumadocs-ui/css/preset.css';
+@import 'tw-animate-css';
+
+/* The dark utilities stop at the public site too, so a dark: class inside a shared component
+   does nothing on a page marked data-surface="site". */
+@custom-variant dark (&:is(.dark:not(:has([data-surface='site'])) *));
+
+/* shadcn tokens, neutral base. Fumadocs keeps its own --color-fd-* tokens. */
+:root {
+  --radius: 0.625rem;
+  --background: oklch(1 0 0);
+  --foreground: oklch(0.145 0 0);
+  --card: oklch(1 0 0);
+  --card-foreground: oklch(0.145 0 0);
+  --popover: oklch(1 0 0);
+  --popover-foreground: oklch(0.145 0 0);
+  --primary: oklch(0.205 0 0);
+  --primary-foreground: oklch(0.985 0 0);
+  --secondary: oklch(0.97 0 0);
+  --secondary-foreground: oklch(0.205 0 0);
+  --muted: oklch(0.97 0 0);
+  --muted-foreground: oklch(0.556 0 0);
+  --accent: oklch(0.97 0 0);
+  --accent-foreground: oklch(0.205 0 0);
+  --destructive: oklch(0.577 0.245 27.325);
+  --border: oklch(0.922 0 0);
+  --input: oklch(0.922 0 0);
+  --ring: oklch(0.708 0 0);
+}
+
+/* The API reference (Scalar) loads `body { background-color: var(--scalar-background-1) }`, and the
+   stylesheet stays after a client navigation away. Scalar sets the token only through a class on
+   <body>, which reference.tsx removes on unmount. Without this fallback, the body of the next page
+   had no background colour. On the reference itself, the class on <body> wins over this value. */
+:root {
+  --scalar-background-1: var(--color-fd-background);
+}
+
+/* The dark tokens stop at the public site, which is light only; see the block below. */
+.dark:not(:has([data-surface='site'])) {
+  --background: oklch(0.145 0 0);
+  --foreground: oklch(0.985 0 0);
+  --card: oklch(0.205 0 0);
+  --card-foreground: oklch(0.985 0 0);
+  --popover: oklch(0.205 0 0);
+  --popover-foreground: oklch(0.985 0 0);
+  --primary: oklch(0.922 0 0);
+  --primary-foreground: oklch(0.205 0 0);
+  --secondary: oklch(0.269 0 0);
+  --secondary-foreground: oklch(0.985 0 0);
+  --muted: oklch(0.269 0 0);
+  --muted-foreground: oklch(0.708 0 0);
+  --accent: oklch(0.269 0 0);
+  --accent-foreground: oklch(0.985 0 0);
+  --destructive: oklch(0.704 0.191 22.216);
+  --border: oklch(1 0 0 / 10%);
+  --input: oklch(1 0 0 / 15%);
+  --ring: oklch(0.556 0 0);
+}
+
+/* The public site has one theme, light: the landing page, status, terms, privacy, sign-in, the
+   payment page and the 404. Each of them marks its <main> with data-surface="site" on the server,
+   so the first frame is light as well, whatever theme next-themes restores on <html>. The
+   dashboard and the docs keep the theme the visitor picks. The rule stays out of @layer base,
+   like the token blocks above, so it outranks the unlayered dark tokens by specificity. */
+html:has([data-surface='site']) {
+  /* next-themes writes color-scheme as an inline style, so this one needs !important. */
+  color-scheme: light !important;
+
+  /* Fumadocs declares its dark tokens unlayered and its light ones in @layer theme. revert-layer
+     drops the dark declaration and takes the light value, so this list holds no colours of its
+     own. A browser that reverts further gives an empty token, which paints light as well. */
+  --color-fd-background: revert-layer;
+  --color-fd-foreground: revert-layer;
+  --color-fd-muted: revert-layer;
+  --color-fd-muted-foreground: revert-layer;
+  --color-fd-popover: revert-layer;
+  --color-fd-popover-foreground: revert-layer;
+  --color-fd-card: revert-layer;
+  --color-fd-card-foreground: revert-layer;
+  --color-fd-border: revert-layer;
+  --color-fd-primary: revert-layer;
+  --color-fd-primary-foreground: revert-layer;
+  --color-fd-secondary: revert-layer;
+  --color-fd-secondary-foreground: revert-layer;
+  --color-fd-accent: revert-layer;
+  --color-fd-accent-foreground: revert-layer;
+  --color-fd-ring: revert-layer;
+  --color-fd-overlay: revert-layer;
+}
+
+@theme inline {
+  --font-sans: var(--font-geist-sans), ui-sans-serif, system-ui, sans-serif;
+  --font-mono: var(--font-geist-mono), ui-monospace, monospace;
+  --radius-sm: calc(var(--radius) - 4px);
+  --radius-md: calc(var(--radius) - 2px);
+  --radius-lg: var(--radius);
+  --radius-xl: calc(var(--radius) + 4px);
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --color-card: var(--card);
+  --color-card-foreground: var(--card-foreground);
+  --color-popover: var(--popover);
+  --color-popover-foreground: var(--popover-foreground);
+  --color-primary: var(--primary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-secondary: var(--secondary);
+  --color-secondary-foreground: var(--secondary-foreground);
+  --color-muted: var(--muted);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-accent: var(--accent);
+  --color-accent-foreground: var(--accent-foreground);
+  --color-destructive: var(--destructive);
+  --color-border: var(--border);
+  --color-input: var(--input);
+  --color-ring: var(--ring);
+}
+
+@layer base {
+  * {
+    @apply border-border outline-ring/50;
+  }
+  /* No rubber-band bounce on the app surface; the dashboard sets data-surface on mount. */
+  html[data-surface='dashboard'],
+  html[data-surface='dashboard'] body {
+    overscroll-behavior: none;
+  }
+}
+
+/* Inline code on the public pages keeps the chip that it had when those pages used the name prose
+   together with Fumadocs. */
+/* The typography plugin puts a backtick on each side of inline code. The box is enough. */
+.site-prose code::before,
+.site-prose code::after {
+  content: none;
+}
+.site-prose :not(pre) > code {
+  padding: 3px;
+  border: 1px solid var(--color-fd-border);
+  border-radius: 5px;
+  background: var(--color-fd-muted);
+}

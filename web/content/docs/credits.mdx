@@ -1,0 +1,77 @@
+---
+title: Credits
+description: What a check costs, what is free, and what happens at zero.
+---
+
+One credit is one address checked. 100 credits are free, and then a pack of 10,000 costs $9. You pay
+once. There is no subscription, and credits never expire.
+
+## What costs a credit
+
+| Item                                                  | Credits                         |
+| ----------------------------------------------------- | ------------------------------- |
+| Address with a valid syntax: `send`, `hold` or `kill` | 1                               |
+| Address with a syntax error                           | 0                               |
+| The same address again in one call                    | 0                               |
+| Address whose mail server could not be reached        | 1, refunded in the same answer  |
+| Request that fails                                    | 0                               |
+| DNS check with the command line tool or the MCP server | 0, it runs on your machine     |
+
+Each answer of `POST /v1/verify` has `credits_used` (after the refund) and `credits_left`.
+
+A `hold` costs a credit, because the mail server was asked and it answered. The one exception is a
+server that could not be reached: `checks.smtp` is then `unreachable`.
+
+## The free checks
+
+A new account gets 100 credits: once per IP address in 30 days, and once per company domain. An
+account that does not get them starts at 0, and works in the same way after a purchase.
+
+## At zero
+
+A call that needs more credits than you have is refused as a whole. Nothing is charged:
+
+```json
+{
+  "error": "insufficient_credits",
+  "message": "This call needs 100 credits and the key has 40.",
+  "credits_left": 40,
+  "needed": 100,
+  "checkout_url": "https://api.mxprobe.dev/v1/buy/...",
+  "checkout_hint": "..."
+}
+```
+
+`checkout_url` is the payment link of the key. A person opens it and pays. The link never expires,
+and it does not show the key.
+
+You get an email when the balance goes below 20.
+
+## Buy credits
+
+| Way                                       | Notes                                                  |
+| ----------------------------------------- | ------------------------------------------------------ |
+| [Dashboard](/dashboard/billing)           | choose 1, 5, 10 or 50 packs                            |
+| `npx mxprobe buy --packs 2`               | prints a link                                          |
+| `POST /v1/credits/checkout {"packs": 2}`  | gives a link; 1 to 100 packs                           |
+| `GET /v1/buy/{token}?packs=2`             | the payment link of the key, `buy_url` in the balance  |
+
+Stripe takes the payment. The credits land on the account as soon as Stripe confirms, usually in
+seconds, and a confirmation is mailed.
+
+## Refunds
+
+Unused credits from a pack bought in the last 14 days are refunded on request to
+[hello@mxprobe.dev](mailto:hello@mxprobe.dev). Used credits are not refunded.
+
+## Rate limits
+
+| Call                        | Limit                                                          |
+| --------------------------- | -------------------------------------------------------------- |
+| `POST /v1/verify`           | 60 checks a minute for an account, up to 100 at once           |
+| `POST /v1/signup`           | 10 requests an hour and 3 new accounts a day per IP address    |
+| `POST /v1/login`            | one code a minute, 5 codes an hour                             |
+| `GET /v1/buy/{token}`       | 10 an hour per IP address                                      |
+
+Above a limit the answer is `429` with `retry_after_seconds` and a `Retry-After` header.
+[Batch checks](/docs/batch) shows how to check a long list.

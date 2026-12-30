@@ -92,6 +92,8 @@ export interface AppConfig {
   packCredits: number;
   packUsd: number;
   checksPerMinute: number;
+  /** How many checks an account can use at once. Not under MAX_EMAILS: a full call must fit. */
+  checksBurst: number;
   signupsPerDayPerIp: number;
   siteUrl: string;
   apiUrl: string;
@@ -150,6 +152,7 @@ export function createApp({ db, verifier, notifier, config, fetchImpl = fetch, l
     packCredits: 10_000,
     packUsd: 9,
     checksPerMinute: 60,
+    checksBurst: MAX_EMAILS,
     signupsPerDayPerIp: 3,
     siteUrl: "https://mxprobe.dev",
     apiUrl: "https://api.mxprobe.dev",
@@ -160,7 +163,7 @@ export function createApp({ db, verifier, notifier, config, fetchImpl = fetch, l
     stripeWebhookSecret: null,
     ...config,
   };
-  const checkBuckets = createBuckets({ capacity: cfg.checksPerMinute, refillPerSec: cfg.checksPerMinute / 60, now });
+  const checkBuckets = createBuckets({ capacity: cfg.checksBurst, refillPerSec: cfg.checksPerMinute / 60, now });
   const publicBuckets = createBuckets({ capacity: 10, refillPerSec: 10 / 3600, now });
   // Sign-in has its own buckets: a person who mistypes a code must not run out of signups.
   const loginBuckets = createBuckets({ capacity: 20, refillPerSec: 20 / 3600, now });

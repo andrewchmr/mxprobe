@@ -1,0 +1,89 @@
+---
+title: CLI and Node
+description: Check addresses from a shell or from Node, with a free DNS check on your machine.
+---
+
+The `mxprobe` package on npm has the command line tool, the [MCP server](/docs/mcp) and a Node client.
+It needs Node 20 or newer. The licence is MIT, and the code is on
+[GitHub](https://github.com/andrewchmr/mxprobe).
+
+## Command line
+
+```bash
+npx mxprobe check hello@example.com ops@example.org
+```
+
+This is the free DNS check. It runs on your machine and needs no key. Add `--hosted` to also ask the
+mail servers about the mailboxes:
+
+```bash
+npx mxprobe signup you@company.com
+npx mxprobe check --hosted hello@example.com
+```
+
+| Command                       | Does                                                        |
+| ----------------------------- | ----------------------------------------------------------- |
+| `check <email>...`            | free DNS check                                              |
+| `check --hosted <email>...`   | also the mailbox check, 1 credit for each address that is left |
+| `check --file list.txt`       | reads the addresses from a file, one per line               |
+| `check --json ...`            | prints the results as JSON                                  |
+| `signup <email>`              | makes a key and saves it                                    |
+| `balance`                     | the credits that are left                                   |
+| `buy [--packs N]`             | prints a payment link                                       |
+| `mcp`                         | starts the MCP server                                       |
+
+The tool looks for the key in `MXPROBE_API_KEY`, and then in the file that `signup` wrote.
+
+With `--hosted`, check not more than 100 addresses in one run. The limit is 60 checks a minute, and the
+tool stops when the API says to wait. For a longer list use the loop in
+[Batch checks](/docs/batch).
+
+`check --smtp` asks the mail servers from your own machine, with no key. It needs outbound port 25,
+which most home networks and clouds block.
+
+## Node
+
+```bash
+npm install mxprobe
+```
+
+```js
+import { createClient, checkEmails } from 'mxprobe';
+
+const client = createClient({ apiKey: process.env.MXPROBE_API_KEY });
+
+// The hosted check.
+const { results, credits_left } = await client.verify(['hello@example.com']);
+
+// The free DNS check first, and then the hosted check for the addresses that are left.
+const out = await checkEmails(['hello@example.com', 'x@no-such-domain.example'], {
+  hosted: true,
+  client,
+});
+console.log(out.summary);
+```
+
+The types come with the package. `mxprobe-core` has only the engine: the DNS check and the mailbox
+probe, with no dependencies.
+
+## Other languages
+
+There is no other official client. The API has one call that matters, so `fetch`, `requests` or `curl`
+is enough:
+
+```python
+import os
+import requests
+
+r = requests.post(
+    "https://api.mxprobe.dev/v1/verify",
+    headers={"Authorization": f"Bearer {os.environ['MXPROBE_API_KEY']}"},
+    json={"emails": ["hello@example.com"]},
+    timeout=120,
+)
+r.raise_for_status()
+for item in r.json()["results"]:
+    print(item["email"], item["action"], item["reason"])
+```
+
+You can also make a client from [openapi.json](https://mxprobe.dev/openapi.json).

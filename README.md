@@ -2,7 +2,8 @@
 
 Email verification for AI agents. One call returns `send`, `hold` or `kill`
 for an address, with the reason. Signup and credits happen by API too, so an
-outreach agent can provision itself. No form, no CAPTCHA, no dashboard.
+outreach agent can provision itself, with no form and no CAPTCHA. A person can
+use the dashboard at https://mxprobe.dev/dashboard for keys, usage and payments.
 
 - Site and docs: https://mxprobe.dev
 - API: https://api.mxprobe.dev (it describes itself on `GET /`). OpenAPI: https://mxprobe.dev/openapi.json. For agents: https://mxprobe.dev/llms.txt
@@ -39,7 +40,7 @@ One click: [Cursor](https://cursor.com/install-mcp?name=mxprobe&config=eyJjb21tY
 | `packages/core` | The engine: DNS tier, SMTP probe, the verdict contract and the API's wire types. Zero dependencies. |
 | `packages/cli` | `npx mxprobe check | signup | balance | buy | mcp`. Also exports `createClient`. |
 | `server` | The hosted API: `node:http` + `node:sqlite`, Stripe Checkout, Resend, Telegram. |
-| `site` | The landing page, static. |
+| `web` | The website: landing page, docs, API reference, status page and dashboard. Next.js, exported to static files. |
 | `deploy` | Caddyfile, systemd units, the install script and the runbook. |
 
 ## Develop
@@ -59,7 +60,12 @@ pnpm typecheck                  # the sources and the tests, without emitting
 pnpm test:live                  # the DNS tier against the real network
 pnpm check a@b.com              # the CLI from this checkout
 cp server/.env.example server/.env && pnpm dev:server
+pnpm site:dev                   # the website on http://127.0.0.1:3111
+pnpm site && pnpm site:serve    # the static build on http://127.0.0.1:4173, with the headers of deploy/Caddyfile
 ```
+
+The website is on its own: `pnpm build`, `pnpm test` and `pnpm typecheck` leave
+it out. See [`web/README.md`](web/README.md).
 
 Node 22.18 or newer (24 recommended) to develop and to run the tests; the
 compiled engine and CLI run on Node 20, the server on 22.13 or newer

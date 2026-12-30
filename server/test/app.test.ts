@@ -211,7 +211,7 @@ test("verify: 402 when the key runs dry, with the checkout hint", async () => {
 });
 
 test("verify: 60 checks a minute per key", async () => {
-  const t = await boot({ checksPerMinute: 5 });
+  const t = await boot({ checksPerMinute: 5, checksBurst: 5 });
   try {
     const { headers: h } = await t.signup();
     assert.equal((await t.api("POST", "/v1/verify", { emails: ["a@good.test", "b@good.test", "c@good.test"] }, h)).status, 200);
@@ -221,6 +221,22 @@ test("verify: 60 checks a minute per key", async () => {
     assert.ok(r.headers.get("retry-after"));
     assert.equal(r.body.retry_after_seconds, Number(r.headers.get("retry-after")));
     assert.equal(t.db.keyByEmail("ops@good.test")?.credits, 97, "the refused call was not charged");
+  } finally {
+    await t.close();
+  }
+});
+
+test("verify: a full call of 100 addresses fits the rate limit", async () => {
+  const t = await boot();
+  try {
+    const { headers: h } = await t.signup();
+    const emails = Array.from({ length: 100 }, (_, i) => `p${i}@good.test`);
+    const full = await t.api("POST", "/v1/verify", { emails }, h);
+    assert.equal(full.status, 200);
+    assert.equal(full.body.summary.total, 100);
+    const next = await t.api("POST", "/v1/verify", { emails: emails.slice(0, 30) }, h);
+    assert.equal(next.status, 429, "the rate is still 60 a minute");
+    assert.ok(next.body.retry_after_seconds >= 25 && next.body.retry_after_seconds <= 30);
   } finally {
     await t.close();
   }

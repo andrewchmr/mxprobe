@@ -10,3 +10,8 @@ server/data/
 regression.txt
 dist/
 *.tsbuildinfo
+.next/
+web/out/
+web/next-env.d.ts
+web/.source/
+web/public/openapi.json

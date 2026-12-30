@@ -1,0 +1,54 @@
+---
+title: Authentication
+description: Keys, the sign-in, and how to replace a key.
+---
+
+Send your API key with each request:
+
+```http
+Authorization: Bearer mxp_0123456789abcdef0123456789abcdef
+```
+
+The header `X-API-Key: mxp_...` also works. A key starts with `mxp_` and has 32 characters after
+that. Keep it on your server: a key in a web page or in an app is visible to everybody.
+
+## Get a key
+
+| Way                                 | Good for                                                     |
+| ----------------------------------- | ------------------------------------------------------------ |
+| [Dashboard](/dashboard/keys)        | a person; up to 10 keys, each with a name                    |
+| `POST /v1/signup`                   | an agent or a script; one key, in the answer and by mail     |
+| `npx mxprobe signup you@company.com` | the command line tool and the MCP server; saves the key there |
+
+The full key is shown once. We store only a hash of it, so we cannot show it again.
+
+`POST /v1/signup` works one time for each address. If the address has an account, the answer is
+`409 already_registered`: sign in to the dashboard with that address and make a new key.
+
+## Sign in to the dashboard
+
+Type your email address, and you get a code with 8 digits. The code works for 10 minutes, one time.
+There is no password. If the address has no account, the first sign-in makes one.
+
+You stay signed in for up to 30 days in that browser. "Sign out" ends the session on the server.
+
+## Keys that you did not make
+
+Anyone can call `POST /v1/signup` with your address. The person who made that call has the key, but
+only you can sign in. At your first sign-in, the dashboard shows such a key with the question "Is
+this key yours?":
+
+- **Keep** if you or your agent made it.
+- **Revoke** if you do not know it. It stops at once.
+
+Until you answer, a payment cannot start with that key: the API answers
+`409 unconfirmed_key`, and the payment link of the key goes to the dashboard. So nobody can make you
+pay for a key that they hold.
+
+## Replace a key
+
+1. Make a new key in the [dashboard](/dashboard/keys).
+2. Put it in your program.
+3. Look at "Last used" of the old key, and revoke it when it is quiet.
+
+All keys of an account use one balance. A revoked key gets `403 key_revoked`.

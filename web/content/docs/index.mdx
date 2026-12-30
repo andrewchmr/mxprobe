@@ -1,0 +1,86 @@
+---
+title: Quickstart
+description: First check in two minutes.
+---
+
+MX Probe is an HTTP API that says if an email address can receive mail. Each address gets one
+instruction: `send`, `hold` or `kill`, with the reason in one sentence. One credit is one address
+checked. Failed requests cost nothing. The probe never sends a message.
+
+## 1. Get a key
+
+Sign in at [mxprobe.dev/dashboard](https://mxprobe.dev/dashboard) with your email. No password: you
+get an eight-digit code. Create a key there. A new account starts with 100 free checks.
+
+An agent can get a key with one call. The key is in the answer, and it is also mailed to the address:
+
+```bash
+curl https://api.mxprobe.dev/v1/signup \
+  -H "Content-Type: application/json" \
+  -d '{"email": "you@company.com"}'
+```
+
+## 2. Check an address
+
+Send the key in the `Authorization` header.
+
+```bash
+curl https://api.mxprobe.dev/v1/verify \
+  -H "Authorization: Bearer <your key>" \
+  -H "Content-Type: application/json" \
+  -d '{"emails": ["hello@example.com"]}'
+```
+
+```json
+{
+  "results": [
+    {
+      "email": "hello@example.com",
+      "action": "send",
+      "verdict": "OK",
+      "reason": "mailbox accepted by aspmx.l.google.com",
+      "checks": {
+        "syntax": true,
+        "mx": "aspmx.l.google.com",
+        "provider": "google_workspace",
+        "smtp": "accepted",
+        "catch_all": false
+      }
+    }
+  ],
+  "summary": { "send": 1, "hold": 0, "kill": 0, "total": 1 },
+  "credits_used": 1,
+  "credits_left": 99
+}
+```
+
+## 3. Act on the answer
+
+| Action | Do this                                                                 |
+| ------ | ----------------------------------------------------------------------- |
+| `send` | Send. The mail server accepted the mailbox.                             |
+| `hold` | The answer is not certain. Send only if you can live with a bounce.     |
+| `kill` | Never send. The domain has no mail server, or the mailbox is not there. |
+
+The full rules are in [Verdicts](/docs/verdicts).
+
+## Endpoints
+
+| Endpoint                    | Does                                                     | Credits       |
+| --------------------------- | -------------------------------------------------------- | ------------- |
+| `POST /v1/verify`           | checks up to 100 addresses                               | 1 per address |
+| `POST /v1/signup`           | makes an account and a key                               | 0             |
+| `GET /v1/balance`           | the credits that are left, and your payment link         | 0             |
+| `POST /v1/credits/checkout` | a link to pay for 1 to 100 packs                         | 0             |
+| `GET /status`               | the live state of the API and the mailbox probe, no key | 0             |
+
+The checks for each day, the purchases and the keys are in the [dashboard](/dashboard).
+
+Every parameter and answer is in the [API reference](/reference), and in
+[openapi.json](https://mxprobe.dev/openapi.json) for tools.
+
+## Next
+
+- Use it from an agent: [MCP server](/docs/mcp) and the [guide for agents](/docs/agents)
+- Check a list: [Batch checks](/docs/batch)
+- Use it from a shell or from Node: [CLI and Node](/docs/cli)

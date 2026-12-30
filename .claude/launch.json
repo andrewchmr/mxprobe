@@ -2,16 +2,24 @@
   "version": "0.0.1",
   "configurations": [
     {
-      "name": "site",
-      "runtimeExecutable": "python3",
+      "name": "web-dev",
+      "runtimeExecutable": "pnpm",
       "runtimeArgs": [
-        "-m",
-        "http.server",
-        "8765",
-        "--directory",
-        "site"
+        "--filter",
+        "mxprobe-web",
+        "dev"
       ],
-      "port": 8765
+      "port": 3111
+    },
+    {
+      "name": "web-static",
+      "runtimeExecutable": "pnpm",
+      "runtimeArgs": [
+        "--filter",
+        "mxprobe-web",
+        "serve"
+      ],
+      "port": 4173
     },
     {
       "name": "api",

@@ -1,0 +1,68 @@
+---
+title: Batch checks
+description: Check up to 100 addresses in a call, and a long list with a simple loop.
+---
+
+`POST /v1/verify` takes 1 to 100 addresses:
+
+```bash
+curl https://api.mxprobe.dev/v1/verify \
+  -H "Authorization: Bearer <your key>" \
+  -H "Content-Type: application/json" \
+  -d '{"emails": ["anna@example.com", "ben@example.org", "not an address"]}'
+```
+
+`{"email": "anna@example.com"}` works for one address.
+
+## Rules
+
+- At most 100 addresses in a call. More gives `400 too_many_emails`. The body can have 64 KB.
+- The same address two times in a call is checked and charged once. You get one result for it, so
+  match the results by `email`, not by position.
+- An address with a syntax error gives a normal result: `kill`, and no charge.
+- A call is charged as a whole. If the credits are not enough for all of it, nothing is checked and
+  nothing is charged.
+- `summary` counts the actions: `{"send": 1, "hold": 0, "kill": 1, "total": 2}`.
+
+## A long list
+
+An account has 60 checks a minute, with up to 100 at once. So the first call can have 100 addresses,
+and the next one waits. When you get `429`, wait for `retry_after_seconds` and send the same call
+again. A refused call costs nothing.
+
+```js
+const KEY = process.env.MXPROBE_API_KEY;
+
+async function verifyList(emails) {
+  const results = [];
+  for (let i = 0; i < emails.length; ) {
+    const res = await fetch('https://api.mxprobe.dev/v1/verify', {
+      method: 'POST',
+      headers: { authorization: `Bearer ${KEY}`, 'content-type': 'application/json' },
+      body: JSON.stringify({ emails: emails.slice(i, i + 100) }),
+    });
+    const body = await res.json();
+    if (res.status === 429) {
+      await new Promise((r) => setTimeout(r, body.retry_after_seconds * 1000));
+      continue;
+    }
+    if (!res.ok) throw new Error(`${body.error}: ${body.message}`);
+    results.push(...body.results);
+    i += 100;
+  }
+  return results;
+}
+```
+
+| Addresses | Time            | Price            |
+| --------- | --------------- | ---------------- |
+| 1,000     | 17 minutes      | in one $9 pack   |
+| 10,000    | under 3 hours   | $9               |
+| 100,000   | 28 hours        | $90              |
+
+Write to [hello@mxprobe.dev](mailto:hello@mxprobe.dev) if you need a higher limit.
+
+## Save credits
+
+Remove the dead domains first. `npx mxprobe check --file list.txt` does that on your machine with no
+key and no charge. See [CLI and Node](/docs/cli).

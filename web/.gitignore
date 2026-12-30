@@ -1,0 +1,9 @@
+/node_modules
+/.next/
+/out/
+/.source/
+*.tsbuildinfo
+next-env.d.ts
+.env*
+# scripts/sync-openapi.mjs writes this copy of ../openapi.json
+/public/openapi.json

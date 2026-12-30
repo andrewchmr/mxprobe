@@ -1,0 +1,36 @@
+---
+title: Versioning
+description: What can change inside v1, and what happens before anything is removed.
+---
+
+The major version is in the path. Every endpoint begins with `/v1/`, except `GET /` and `GET /status`.
+There is no version header and no date to set.
+
+## What can change inside v1
+
+Inside a major version we only add.
+
+| Change                                            | Happens inside `/v1/` |
+| ------------------------------------------------- | --------------------- |
+| A new endpoint                                    | yes                   |
+| A new optional field in a request                 | yes                   |
+| A new field in an answer                          | yes                   |
+| A new error code, or a new value of `provider`    | yes                   |
+| Another text in `reason` or `message`             | yes                   |
+| A new value of `action`                           | no                    |
+| A field removed or renamed                        | no                    |
+| The type of a field changed                       | no                    |
+| An optional field that becomes required           | no                    |
+
+**Ignore what you do not know.** A new field is not a breaking change. If you check answers with a
+strict schema, allow unknown fields.
+
+## Before anything is removed
+
+A change that would break a caller opens `/v2/`. If an endpoint must go, or if the price goes up, you
+get an email at least 30 days ahead. Credits that you bought keep their value in credits.
+
+## The machine-readable contract
+
+[openapi.json](https://mxprobe.dev/openapi.json) is the contract, in OpenAPI 3.1. Make clients from it.
+`GET /v1/health` gives the version of the server.

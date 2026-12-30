@@ -1,0 +1,53 @@
+---
+title: For AI agents
+description: The full loop for an agent, and a text to paste into its instructions.
+---
+
+An agent can do everything but pay. It gets a key, checks addresses, sees the balance, and shows a
+payment link to its operator when the credits end.
+
+## The loop
+
+1. `POST /v1/signup` with the email address of the operator. Keep `api_key`: it is shown once.
+2. `POST /v1/verify` before each send.
+3. Act on `action`: `send`, `hold` or `kill`.
+4. On `402`, show `checkout_url` to the operator. A person pays there, and the credits land on the
+   account. Then send the same call again.
+5. On `429`, wait for `retry_after_seconds`.
+
+With the [MCP server](/docs/mcp), the tools `signup`, `verify_email`, `balance` and `buy_credits` do
+the same.
+
+## Text for your agent
+
+Paste this into the instructions of your agent:
+
+```text
+Before you send an email, check the address with MX Probe (tool verify_email, or
+POST https://api.mxprobe.dev/v1/verify).
+- action "send": send the message.
+- action "hold": do not send. Tell me the address and the reason, and ask me.
+- action "kill": never send to this address. Remove it from the list.
+If the credits are used, show me checkout_url. Do not try to pay.
+Do not check the same address two times in one day.
+```
+
+## Text versions of these pages
+
+| Address                                                          | Content                              |
+| ---------------------------------------------------------------- | ------------------------------------ |
+| [/llms.txt](https://mxprobe.dev/llms.txt)                        | a short list of all pages            |
+| [/llms-full.txt](https://mxprobe.dev/llms-full.txt)              | all docs in one file                 |
+| `/docs/<page>.md`                                                | one page, for example [/docs/errors.md](https://mxprobe.dev/docs/errors.md) |
+| [/openapi.json](https://mxprobe.dev/openapi.json)                | the contract, OpenAPI 3.1            |
+| [api.mxprobe.dev](https://api.mxprobe.dev)                       | the API describes itself             |
+
+## Use the right address at signup
+
+Sign up with an address that a person reads. The key, the receipts and the notice about low credits go
+there, and only that person can sign in to the [dashboard](/dashboard). Addresses at throwaway domains
+are refused.
+
+When the operator signs in for the first time, the dashboard asks if the key of the agent is theirs.
+Checks continue without a stop. Only a purchase waits for the answer. See
+[Authentication](/docs/authentication).

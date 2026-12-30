@@ -26,7 +26,8 @@ Without GitHub (how it went live on 2026-09-09):
 deploy/push.sh ubuntu@145.239.86.59
 ```
 
-It rsyncs this tree to `/opt/mxprobe`, installs `server/.env.production` as
+It builds the website on this machine (`web/out`), rsyncs this tree to
+`/opt/mxprobe`, installs `server/.env.production` as
 `/etc/mxprobe/env`, and runs `deploy/install.sh` as root. Re-run it to deploy
 a change; it restarts the service and reloads Caddy.
 
@@ -48,6 +49,7 @@ It installs Caddy, Node 24, pnpm, clones the repo to `/opt/mxprobe`, installs
 the dependencies, compiles the TypeScript to `dist/` (`pnpm build`), creates
 the `mxprobe` user, writes `/etc/mxprobe/env` from `server/.env.example`,
 installs the systemd service and the hourly health timer, and reloads Caddy.
+It does not build the website: run `deploy/push.sh` once from a checkout after it.
 
 Fill in `/etc/mxprobe/env`:
 
@@ -93,7 +95,7 @@ DB_PATH=/var/lib/mxprobe/mxprobe.sqlite node dist/bin/admin.js revoke someone@ex
 DB_PATH=/var/lib/mxprobe/mxprobe.sqlite node dist/bin/admin.js credits someone@example.com 1000 "goodwill"
 ```
 
-Update: re-run `install.sh`. Backup: copy the SQLite file (it is in WAL mode;
+Update: re-run `deploy/push.sh`. Before a change of the database, make a backup. Backup: copy the SQLite file (it is in WAL mode;
 `sqlite3 mxprobe.sqlite ".backup /root/mxprobe-$(date +%F).sqlite"`).
 
 Kill switch (2026-10-20 rule): `systemctl disable --now mxprobe-api
@@ -102,13 +104,14 @@ tier keeps working with no server.
 
 ## 6. Listings
 
-What the site serves for crawlers, agents and link previews, all static
-files in `site/`: `og.png` (the link-preview card, 1200x630, rendered from
-`deploy/og.html` with headless Chromium, the command is in that file), `robots.txt`, `sitemap.xml`,
-`llms.txt` and `llms-full.txt`, `openapi.json` (OpenAPI 3.1; `npx
-@redocly/cli lint site/openapi.json` checks it), `.well-known/security.txt`
+What the site serves for crawlers, agents and link previews. The build makes
+`og.png` (`web/src/app/og.png/route.tsx`), `robots.txt`, `sitemap.xml`, `llms.txt`,
+`llms-full.txt` and a Markdown copy of each docs page (`/docs/errors.md`). From files:
+`openapi.json` (`web/openapi.json`, OpenAPI 3.1; `npx @redocly/cli lint
+web/openapi.json` checks it), `web/public/.well-known/security.txt`
 (its `Expires` is a year out; bump it). The API's `GET /` links the OpenAPI
-and llms.txt. Bump the `version` in `openapi.json` with the packages.
+and llms.txt. The `version` in `openapi.json` is the version of the server
+(`server/package.json`); the npm packages have their own.
 
 MCP Registry: `packages/cli/server.json` is the manifest and
 `packages/cli/package.json` carries `mcpName: dev.mxprobe/mxprobe`,
@@ -124,7 +127,7 @@ mcp-publisher login http --domain mxprobe.dev --private-key "$(openssl pkey -in 
 mcp-publisher publish
 ```
 
-The `dev.mxprobe` namespace is proven by `site/.well-known/mcp-registry-auth`,
+The `dev.mxprobe` namespace is proven by `web/public/.well-known/mcp-registry-auth`,
 which holds the Ed25519 public key of that file (`openssl` must be OpenSSL 3,
 `/opt/homebrew/opt/openssl@3/bin/openssl`; the system LibreSSL has no Ed25519).
 The GitHub namespace `io.github.andrewchmr/*` would need `mcp-publisher login
@@ -152,7 +155,7 @@ checks the manifest (it warns about the missing version; that is the choice
 above). Test the marketplace itself with `claude plugin marketplace add ./`,
 then `claude plugin marketplace remove mxprobe`.
 
-`site/icon-400.png` is the square logo the directories ask for (Cline wants
+`web/public/icon-400.png` is the square logo the directories ask for (Cline wants
 400x400 PNG); `deploy/icon.html` is its source and holds the Chromium command,
 like `og.html`.
 
@@ -187,7 +190,7 @@ Submitted 2026-09-22:
   would make that scan work. The listing went in through the Manual tab: one
   component, type MCP Server, content
   `{"mcpServers":{"mxprobe":{"command":"npx","args":["-y","mxprobe","mcp"]}}}`,
-  with `site/icon-400.png` as the logo.
+  with `web/public/icon-400.png` as the logo.
 
 `.mcp.json` at the repo root holds that same stdio config. It is what the Open
 Plugins scanners read, and it gives anyone who opens this checkout in an MCP

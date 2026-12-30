@@ -1,0 +1,51 @@
+---
+title: Checks
+description: The two steps behind a verdict, and each field in checks.
+---
+
+## Two steps
+
+1. **DNS.** Does the domain exist, and does it have a mail server? This step alone finds every domain
+   that cannot receive mail.
+2. **The mailbox probe.** Our server connects to the mail server of the domain, names the address as
+   the recipient, reads the answer and disconnects before any message is sent. It also asks about a
+   random mailbox, to find catch-all domains.
+
+The hosted API does both. The [command line tool](/docs/cli) and the [MCP server](/docs/mcp) do the
+first step on your machine, for free, and send only the addresses that pass it to the API.
+
+## The fields
+
+| Field       | Value            | Meaning                                                             |
+| ----------- | ---------------- | ------------------------------------------------------------------- |
+| `syntax`    | true or false    | the address has a valid form                                        |
+| `mx`        | text or null     | the mail server that was asked; null if there is none               |
+| `provider`  | text or null     | who runs the mail server, from its name; null if it is not known    |
+| `smtp`      | text             | the result of the mailbox probe, see below                          |
+| `catch_all` | true, false, null | the domain accepts any mailbox; null if it was not tested          |
+
+### smtp
+
+| Value         | Meaning                                                                           |
+| ------------- | --------------------------------------------------------------------------------- |
+| `skipped`     | the first step already gave the answer, or only the free DNS check ran            |
+| `accepted`    | the server accepted the address                                                   |
+| `rejected`    | the server said that the mailbox does not exist or is switched off                |
+| `refused`     | the server refused the probe, for example by a block list; not about the mailbox  |
+| `deferred`    | the server asked to try later                                                     |
+| `unreachable` | no connection; the credit is refunded                                             |
+| `dropped`     | the server closed the connection during the probe                                 |
+
+### provider
+
+`gmail`, `google_workspace`, `microsoft_365`, `outlook`, `yahoo`, `icloud`, `mailru`, `yandex`,
+`zoho`, `proton`, `fastmail`, `privateemail`, `godaddy`, or a security gateway: `proofpoint`,
+`mimecast`, `barracuda`, `cisco`.
+
+The provider is information only. It never changes the verdict. It helps you to weigh a `hold`: a
+security gateway often accepts each address and decides later.
+
+## What we keep
+
+The addresses and results are in a log for 24 hours for debugging, and then they are deleted. Only
+the mail server of the address sees the address. More in the [privacy policy](/privacy).

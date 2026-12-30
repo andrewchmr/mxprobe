@@ -1,0 +1,75 @@
+---
+title: MCP server
+description: Connect Claude, Cursor, Codex or another client, and check addresses as a tool.
+---
+
+The MCP server is in the `mxprobe` package on npm. It runs on your machine and talks to the client on
+stdio. It needs Node 20 or newer.
+
+## Claude Code
+
+```bash
+claude mcp add mxprobe -- npx -y mxprobe mcp
+```
+
+Or as a plugin, in Claude Code:
+
+```text
+/plugin marketplace add andrewchmr/mxprobe
+/plugin install mxprobe@mxprobe
+```
+
+## Cursor and other clients
+
+Add this to the MCP configuration of the client:
+
+```json
+{
+  "mcpServers": {
+    "mxprobe": {
+      "command": "npx",
+      "args": ["-y", "mxprobe", "mcp"],
+      "env": { "MXPROBE_API_KEY": "<your key>" }
+    }
+  }
+}
+```
+
+## Codex
+
+In `~/.codex/config.toml`:
+
+```toml
+[mcp_servers.mxprobe]
+command = "npx"
+args = ["-y", "mxprobe", "mcp"]
+env = { MXPROBE_API_KEY = "<your key>" }
+```
+
+## With and without a key
+
+Without a key, the two verify tools do the free DNS check on your machine. With a key they also ask
+the mail server about the mailbox, for 1 credit each. The server looks for the key in
+`MXPROBE_API_KEY`, and then in the file that `npx mxprobe signup` writes. The tool `signup` writes the
+same file, so an agent can start with no key and get one itself.
+
+## Tools
+
+| Tool           | Input                       | Does                                                                      |
+| -------------- | --------------------------- | ------------------------------------------------------------------------- |
+| `verify_email` | `email`, `hosted?`          | checks one address                                                        |
+| `verify_batch` | `emails`, `hosted?`         | checks a list; dead domains cost nothing                                  |
+| `signup`       | `email`                     | makes a key, saves it on the machine, and mails it to the address         |
+| `balance`      | none                        | the credits that are left                                                 |
+| `buy_credits`  | `packs?`                    | gives a payment link for a person; it does not pay                        |
+
+Set `hosted` to `false` to use only the free DNS check.
+
+`verify_batch` takes up to 500 addresses for the DNS check. For the mailbox check, send not more than
+100 in one call, and then wait: the limit is 60 checks a minute.
+
+If the credits end during a batch, you still get each result. `out_of_credits` says how many addresses
+were not probed, and has the payment link.
+
+The server is in the MCP registry as `dev.mxprobe/mxprobe`. The dashboard has the same setup lines at
+[MCP](/dashboard/mcp).

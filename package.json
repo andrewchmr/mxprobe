@@ -9,11 +9,14 @@
     "node": ">=22.13"
   },
   "scripts": {
-    "build": "pnpm -r build",
+    "build": "pnpm -r --filter '!mxprobe-web' build",
     "typecheck": "pnpm build && pnpm -r --if-present typecheck",
     "test": "pnpm build && pnpm -r --if-present test",
     "test:live": "pnpm build && pnpm -r --if-present test:live",
     "dev:server": "pnpm --filter mxprobe-server dev",
+    "site": "pnpm --filter mxprobe-web build",
+    "site:dev": "pnpm --filter mxprobe-web dev",
+    "site:serve": "pnpm --filter mxprobe-web serve",
     "check": "pnpm build && node packages/cli/dist/bin.js check"
   },
   "devDependencies": {

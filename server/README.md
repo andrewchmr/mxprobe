@@ -17,7 +17,21 @@ builds `mxprobe-core` first). The systemd units run `dist/index.js` and
 Routes: `GET /`, `GET /v1/health`, `POST /v1/signup`, `POST /v1/verify`,
 `GET /v1/balance`, `POST /v1/credits/checkout`, `GET /v1/buy/{token}` (a key's
 payment link, a redirect to Stripe), `POST /v1/stripe/webhook`,
-`POST /v1/subscribe`, `POST /v1/feedback`.
+`POST /v1/subscribe`, `POST /v1/feedback`, `GET /status`.
+
+The routes of the dashboard: `POST /v1/login` mails an eight-digit code,
+`POST /v1/login/confirm` trades it for a session token (`mxs_...`, 30 days). The
+first sign-in makes the account. Only a session can call `POST /v1/logout`,
+`GET /v1/account`, `GET|POST /v1/keys`, `DELETE /v1/keys/{id}`,
+`POST /v1/keys/{id}/confirm`, `GET /v1/usage` and `GET /v1/credits/history`; an API
+key gets `403 sign_in_required`. So a key that leaks can spend credits, but it
+cannot make or revoke keys.
+
+A key from `POST /v1/signup` belongs to an address that nobody proved. When the
+owner of the address signs in, the dashboard asks if the key is theirs. Until they
+answer, that key cannot buy credits (`409 unconfirmed_key`).
+
+`GET /status` reads the results that `bin/healthcheck.ts` saves each hour.
 
 Keys are stored as SHA-256 hashes. A check whose mail server could not be
 reached is refunded. The verify log is purged after 24 hours.

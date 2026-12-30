@@ -1,0 +1,50 @@
+---
+title: Errors
+description: Status codes, error codes and what to do.
+---
+
+Errors are JSON with a stable `error` and a `message` for a person. No error is charged.
+
+```json
+{
+  "error": "rate_limited",
+  "message": "60 checks a minute per account",
+  "retry_after_seconds": 42
+}
+```
+
+Match on `error`, never on `message`. The code does not change; the message can.
+
+| Status | Code                    | Meaning                                                    | What to do                                      |
+| ------ | ----------------------- | ---------------------------------------------------------- | ----------------------------------------------- |
+| 400    | `invalid_json`          | the body is not JSON                                       | fix the request                                 |
+| 400    | `no_emails`             | no `emails` or `email` in the body                         | fix the request                                 |
+| 400    | `too_many_emails`       | more addresses than `max`                                  | send groups of 100                              |
+| 400    | `invalid_emails`        | an entry is not text                                       | fix the request                                 |
+| 400    | `invalid_email`         | signup or sign-in with an address that is not valid        | correct the address                             |
+| 401    | `missing_api_key`       | no key                                                     | check the header                                |
+| 401    | `invalid_api_key`       | the key does not exist                                     | check the key                                   |
+| 402    | `insufficient_credits`  | the call needs more credits than you have                  | show `checkout_url` to a person                 |
+| 403    | `key_revoked`           | the key was revoked                                        | make a new key in the dashboard                 |
+| 403    | `sign_in_required`      | only a signed-in person can do this, not a key             | use the dashboard                               |
+| 404    | `unknown_link`          | the payment link does not exist                            | get a new one from `GET /v1/balance`            |
+| 409    | `already_registered`    | the address has an account                                 | sign in and make a key                          |
+| 409    | `unconfirmed_key`       | the owner did not yet say that this key is theirs          | the owner opens the [keys page](/dashboard/keys) |
+| 409    | `too_many_keys`         | the account has 10 keys                                    | revoke one                                      |
+| 413    | `body_too_large`        | the body has more than 64 KB                               | send fewer addresses                            |
+| 422    | `disposable_domain`     | signup with a throwaway address                            | use an address that you keep                    |
+| 422    | `undeliverable_email`   | signup with an address that cannot receive mail            | correct the address                             |
+| 429    | `rate_limited`          | over a [rate limit](/docs/credits#rate-limits)             | wait for `retry_after_seconds`                  |
+| 429    | `too_many_signups`      | too many new accounts from this IP address today           | try tomorrow                                    |
+| 503    | `payments_not_configured` | payments are off                                         | try later                                       |
+| 503    | `mail_failed`           | the sign-in code could not be sent                         | try again                                       |
+
+## When to try again
+
+- `429`: wait for `retry_after_seconds`, and send the same request again. The `Retry-After` header has
+  the same number.
+- `5xx` or no answer: try up to three times, after 2, 4 and 8 seconds.
+- Other `4xx`: do not try again. The same request gives the same answer.
+
+An address that cannot be checked is not an error. The request is `200`, and the result of that address
+is `hold` with the reason.

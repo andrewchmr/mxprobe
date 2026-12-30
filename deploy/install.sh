@@ -46,7 +46,8 @@ cd "$APP"
 # Dev dependencies stay: the TypeScript build runs here, on every deploy.
 # CI=1 answers pnpm's "reinstall from scratch?" prompt (the first deploy was
 # --prod); NODE_ENV=development keeps devDependencies whatever the shell says.
-CI=1 NODE_ENV=development pnpm install --frozen-lockfile --reporter=append-only
+# Not the packages of the website: it is built elsewhere (deploy/push.sh) and is static files here.
+CI=1 NODE_ENV=development pnpm install --frozen-lockfile --filter '!mxprobe-web' --reporter=append-only
 test -x node_modules/.bin/tsc || { echo "!! typescript did not install; no build possible"; exit 1; }
 pnpm build
 chown -R mxprobe:mxprobe "$APP"
@@ -56,6 +57,8 @@ if [ ! -f "$ENV_FILE" ]; then
   chmod 600 "$ENV_FILE"
   echo "!! wrote $ENV_FILE from the example. Fill in Stripe, Resend and Telegram, then: systemctl restart mxprobe-api"
 fi
+
+[ -f web/out/index.html ] || echo "!! web/out is empty, so mxprobe.dev has no pages. Build and sync it with deploy/push.sh from a checkout."
 
 echo "== services"
 cp deploy/mxprobe-api.service deploy/mxprobe-health.service deploy/mxprobe-health.timer /etc/systemd/system/
