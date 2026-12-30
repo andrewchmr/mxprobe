@@ -14,7 +14,7 @@ import { loginEmail, signupEmail, purchaseEmail, type Notifier } from "./notify.
 import { statusView } from "./status.ts";
 import { googleAuthUrl, googleIdentity, type GoogleConfig } from "./google.ts";
 import { buildMcpServer, handleMcp } from "./mcp.ts";
-import { clientMetadata, isChallenge, MCP_PATH, redirectAllowed, redirectWith, RESOURCE_METADATA_PATH, resourceMetadata, s256, SERVER_METADATA_PATH, serverMetadata } from "./oauth.ts";
+import { clientMetadata, destination, isChallenge, MCP_PATH, redirectAllowed, redirectWith, RESOURCE_METADATA_PATH, resourceMetadata, s256, SERVER_METADATA_PATH, serverMetadata } from "./oauth.ts";
 import { NO_FIRST_KEY, type ApiKeyRow, type Db, type KeyRow, type OauthClientRow, type UsageDay } from "./db.ts";
 import type { FetchLike, Logger } from "./types.ts";
 
@@ -733,10 +733,11 @@ export function createApp({ db, verifier, notifier, config, fetchImpl = fetch, l
   }
 
   /**
-   * The request that a client put in the address of the consent page. With an unknown app or
-   * address the person stays on our page (RFC 6749, 4.1.2.1); any other fault goes back to the app.
+   * The request that a client put in the address of the consent page. Anyone can register an app, so
+   * a fault never moves the browser by itself: that would make our page a way to any address. The
+   * page shows the error and where `return_to` goes, and the person decides.
    */
-  function oauthRequest(p: JsonObject): { client: OauthClientRow; redirectUri: string; state: string | null; challenge: string; fault: string | null } {
+  function oauthRequest(p: JsonObject): { client: OauthClientRow; redirectUri: string; state: string | null; challenge: string } {
     const str = (k: string): string | null => (typeof p[k] === "string" ? p[k] : null);
     const client = db.oauthClient(str("client_id") ?? "");
     if (!client) throw new HttpError(404, "unknown_client", "That app is not registered here. Remove the connector and add it again.");
@@ -744,21 +745,18 @@ export function createApp({ db, verifier, notifier, config, fetchImpl = fetch, l
     if (!redirectAllowed(redirectUri, client.redirect_uris)) throw new HttpError(400, "invalid_redirect_uri", "The app asked for the answer at an address that it did not register.");
     const state = str("state");
     const challenge = str("code_challenge") ?? "";
-    const fault =
-      str("response_type") !== "code"
-        ? redirectWith(redirectUri, { error: "unsupported_response_type", error_description: "Only response_type=code is supported." }, state)
-        : !isChallenge(challenge) || str("code_challenge_method") !== "S256"
-          ? redirectWith(redirectUri, { error: "invalid_request", error_description: "PKCE is required: send code_challenge with code_challenge_method=S256." }, state)
-          : null;
-    return { client, redirectUri, state, challenge, fault };
+    const fault = (error: string, message: string): HttpError =>
+      new HttpError(400, "invalid_oauth_request", message, { client_name: client.name, ...destination(redirectUri), return_to: redirectWith(redirectUri, { error, error_description: message }, state) });
+    if (str("response_type") !== "code") throw fault("unsupported_response_type", "Only response_type=code is supported.");
+    if (!isChallenge(challenge) || str("code_challenge_method") !== "S256") throw fault("invalid_request", "PKCE is required: send code_challenge with code_challenge_method=S256.");
+    return { client, redirectUri, state, challenge };
   }
 
   /** What the consent page shows. */
   function oauthConsent(req: IncomingMessage, url: URL): Reply {
     const { account } = owner(req);
     const r = oauthRequest(Object.fromEntries(url.searchParams));
-    if (r.fault) return [200, { redirect: r.fault }];
-    return [200, { client_name: r.client.name, sent_to: new URL(r.redirectUri).host || new URL(r.redirectUri).protocol, email: account.email, credits: account.credits, too_many_keys: db.countKeysWithout(account.id, r.client.client_id) >= MAX_KEYS }];
+    return [200, { client_name: r.client.name, ...destination(r.redirectUri), email: account.email, credits: account.credits, too_many_keys: db.countKeysWithout(account.id, r.client.client_id) >= MAX_KEYS }];
   }
 
   /** The decision of the person: {allow, ...the request}. The answer is where the browser goes next. */
@@ -766,7 +764,6 @@ export function createApp({ db, verifier, notifier, config, fetchImpl = fetch, l
     const { account } = owner(req);
     const body = await readJson(req);
     const r = oauthRequest(body);
-    if (r.fault) return [200, { redirect: r.fault }];
     if (body["allow"] !== true) return [200, { redirect: redirectWith(r.redirectUri, { error: "access_denied", error_description: "The person did not allow the access." }, r.state) }];
     if (db.countKeysWithout(account.id, r.client.client_id) >= MAX_KEYS) throw new HttpError(409, "too_many_keys", `An account has at most ${MAX_KEYS} API keys. Revoke one first.`, { max: MAX_KEYS });
     db.pruneOauthCodes(new Date(now() - OAUTH_CODE_MS).toISOString());

@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { StreamableHTTPClientTransport } from "@modelcontextprotocol/sdk/client/streamableHttp.js";
 import { MAX_KEYS } from "../src/app.ts";
-import { redirectAllowed, s256, validRedirectUri } from "../src/oauth.ts";
+import { destination, redirectAllowed, s256, validRedirectUri } from "../src/oauth.ts";
 import { boot, jsonResponse, type Booted, type BootDeps } from "./helpers.ts";
 
 const VERIFIER = "v".repeat(43);
@@ -168,7 +168,7 @@ test("oauth: discovery, consent, exchange, and the key of the app in the dashboa
 
     const client = await register(t, "  Claude\u202e \n app ");
     const page = await t.api("GET", `/v1/oauth/request?${new URLSearchParams(request(client) as Record<string, string>)}`, undefined, session);
-    assert.deepEqual(page.body, { client_name: "Claude app", sent_to: "claude.ai", email: "ops@good.test", credits: 100, too_many_keys: false });
+    assert.deepEqual(page.body, { client_name: "Claude app", sent_to: "claude.ai", sent_to_kind: "site", email: "ops@good.test", credits: 100, too_many_keys: false });
 
     const no = await t.api("POST", "/v1/oauth/authorize", request(client), session);
     assert.equal(new URL(no.body.redirect).searchParams.get("error"), "access_denied");
@@ -206,8 +206,11 @@ test("oauth: only the signed-in owner can allow, and a code is for one app, one 
     assert.equal((await t.api("POST", "/v1/oauth/authorize", request("mxc_none", { allow: true }), session)).body.error, "unknown_client");
     assert.equal((await t.api("POST", "/v1/oauth/authorize", request(client, { allow: true, redirect_uri: "https://claude.ai.evil.test/" }), session)).body.error, "invalid_redirect_uri");
     const plain = await t.api("POST", "/v1/oauth/authorize", request(client, { allow: true, code_challenge_method: "plain" }), session);
-    assert.equal(new URL(plain.body.redirect).searchParams.get("error"), "invalid_request");
-    assert.equal(new URL(plain.body.redirect).searchParams.get("code"), null);
+    assert.equal(plain.body.error, "invalid_oauth_request");
+    assert.equal(plain.body.redirect, undefined, "a fault does not move the browser by itself");
+    assert.equal(plain.body.sent_to, "claude.ai");
+    assert.equal(new URL(plain.body.return_to).searchParams.get("error"), "invalid_request");
+    assert.equal(new URL(plain.body.return_to).searchParams.get("code"), null);
 
     const newCode = async () => new URL((await t.api("POST", "/v1/oauth/authorize", request(client, { allow: true }), session)).body.redirect).searchParams.get("code")!;
     const good = { grant_type: "authorization_code", client_id: client, redirect_uri: CALLBACK, code_verifier: VERIFIER };
@@ -240,11 +243,14 @@ test("oauth: at the limit of keys the consent page says so and no code is made",
 
 test("oauth: which addresses an app may register and use", async () => {
   for (const ok of [CALLBACK, "http://localhost:3118/callback", "http://127.0.0.1/cb", "http://[::1]:9/cb", "cursor://anysphere.cursor-mcp/oauth/callback", "com.example.app:/cb"]) assert.ok(validRedirectUri(ok), ok);
-  for (const bad of ["http://evil.test/cb", "http://localhost.evil.test/", "javascript:alert(1)", "JavaScript:alert(1)", "data:text/html,x", "file:///etc/passwd", "https://a.test/#x", "https://u:p@a.test/", "nothing", "", null]) assert.ok(!validRedirectUri(bad), String(bad));
+  for (const bad of ["http://evil.test/cb", "http://localhost.evil.test/", "javascript:alert(1)", "JavaScript:alert(1)", "data:text/html,x", "web+claude://x", "file:///etc/passwd", "https://a.test/#x", "https://u:p@a.test/", "nothing", "", null]) assert.ok(!validRedirectUri(bad), String(bad));
   assert.ok(redirectAllowed("http://127.0.0.1:5000/cb", ["http://127.0.0.1:4000/cb"]));
   assert.ok(!redirectAllowed("http://127.0.0.1:5000/other", ["http://127.0.0.1:4000/cb"]));
   assert.ok(!redirectAllowed("http://localhost:5000/cb", ["http://127.0.0.1:4000/cb"]));
   assert.ok(!redirectAllowed("https://a.test:444/cb", ["https://a.test/cb"]));
+  assert.deepEqual(destination("evil://claude.ai/cb"), { sent_to: "evil://claude.ai", sent_to_kind: "app" });
+  assert.deepEqual(destination("com.example.app:/cb"), { sent_to: "com.example.app:", sent_to_kind: "app" });
+  assert.deepEqual(destination("http://localhost:3118/callback"), { sent_to: "http://localhost:3118", sent_to_kind: "computer" });
   const t = await boot();
   try {
     for (const redirect_uris of [["javascript:alert(1)"], [], "x", [CALLBACK, "http://evil.test/"]]) assert.equal((await t.api("POST", "/oauth/register", { redirect_uris })).body.error, "invalid_redirect_uri");

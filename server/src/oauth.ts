@@ -23,7 +23,7 @@ export function validRedirectUri(value: unknown): value is string {
   const url = new URL(value);
   if (url.username || url.password) return false;
   if (url.protocol === "http:") return LOOPBACK.has(url.hostname);
-  return !UNSAFE_SCHEMES.has(url.protocol) && (url.protocol !== "https:" || url.hostname !== "");
+  return !UNSAFE_SCHEMES.has(url.protocol) && !url.protocol.startsWith("web+") && (url.protocol !== "https:" || url.hostname !== "");
 }
 
 /** RFC 7591. Returns what is not correct, as text. */
@@ -49,6 +49,16 @@ export function redirectAllowed(requested: string, registered: readonly string[]
     const have = new URL(r);
     return have.protocol === "http:" && have.hostname === want.hostname && have.pathname === want.pathname && have.search === want.search;
   });
+}
+
+/**
+ * Where the answer goes, for a person to read. Only an https address is shown as a bare host: the
+ * host of "evil://claude.ai" says nothing, because any app on a computer can take a scheme.
+ */
+export function destination(redirectUri: string): { sent_to: string; sent_to_kind: "site" | "computer" | "app" } {
+  const url = new URL(redirectUri);
+  if (url.protocol === "https:") return { sent_to: url.host, sent_to_kind: "site" };
+  return { sent_to: url.host ? `${url.protocol}//${url.host}` : url.protocol, sent_to_kind: url.protocol === "http:" ? "computer" : "app" };
 }
 
 /** The address that the browser goes to after the decision. `state` goes back as it came. */
