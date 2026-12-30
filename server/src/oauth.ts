@@ -69,6 +69,11 @@ export function redirectWith(redirectUri: string, params: Record<string, string>
   return url.toString();
 }
 
+/**
+ * True when the secret belongs to the challenge. The shape comes first (RFC 7636, 4.1): without it,
+ * a challenge that is the hash of nothing is good for a browser that has no secret.
+ */
+export const proves = (verifier: unknown, challenge: string): boolean => typeof verifier === "string" && /^[A-Za-z0-9._~-]{43,128}$/.test(verifier) && s256(verifier) === challenge;
 export const s256 = (verifier: string): string => createHash("sha256").update(verifier).digest("base64url");
 export const isChallenge = (v: unknown): v is string => typeof v === "string" && /^[A-Za-z0-9_-]{43}$/.test(v);
 

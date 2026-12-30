@@ -27,6 +27,22 @@ type State =
   | { at: 'done' }
   | { at: 'failed'; error: unknown };
 
+/** The request, read one time for the question and for the answer: the two must be the same. */
+const NAMES = [
+  'client_id',
+  'redirect_uri',
+  'response_type',
+  'code_challenge',
+  'code_challenge_method',
+  'state',
+];
+function parse(query: string): Record<string, string> {
+  const q = new URLSearchParams(query);
+  if (NAMES.some((n) => q.getAll(n).length > 1))
+    throw new ApiError(400, { message: 'The request of the app has a parameter two times.' });
+  return Object.fromEntries(NAMES.filter((n) => q.has(n)).map((n) => [n, q.get(n)!]));
+}
+
 const link = 'underline underline-offset-4 hover:text-foreground';
 const text = (v: unknown) => (typeof v === 'string' ? v : '');
 
@@ -36,7 +52,7 @@ export function Consent() {
   const w = t.consent;
   const [state, setState] = useState<State>({ at: 'reading' });
   const [busy, setBusy] = useState(false);
-  const query = useRef('');
+  const asked = useRef<Record<string, string>>({});
 
   useEffect(() => {
     // The request leaves the address bar at once, so it does not stay in the history.
@@ -45,13 +61,15 @@ export function Consent() {
       connectRequest.save(fresh);
       window.history.replaceState(null, '', window.location.pathname);
     }
-    query.current = fresh || connectRequest.read() || '';
+    const query = fresh || connectRequest.read();
     let live = true;
     const read = async (): Promise<State> => {
-      if (!query.current) return { at: 'none' };
+      if (!query) return { at: 'none' };
       if (!auth.token) return toLogin();
       try {
-        const request = await api<ConnectRequest>('GET', `/v1/oauth/request?${query.current}`);
+        asked.current = parse(query);
+        const params = new URLSearchParams(asked.current);
+        const request = await api<ConnectRequest>('GET', `/v1/oauth/request?${params}`);
         return { at: 'ask', request };
       } catch (error) {
         return refused(error);
@@ -75,16 +93,6 @@ export function Consent() {
 
   async function answer(allow: boolean) {
     setBusy(true);
-    const q = new URLSearchParams(query.current);
-    const names = [
-      'client_id',
-      'redirect_uri',
-      'response_type',
-      'code_challenge',
-      'code_challenge_method',
-      'state',
-    ];
-    const body = Object.fromEntries(names.filter((n) => q.has(n)).map((n) => [n, q.get(n)]));
     try {
       const out = await api<{ redirect: string }>('POST', '/v1/oauth/authorize', {
         allow,

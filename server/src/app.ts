@@ -14,7 +14,7 @@ import { loginEmail, signupEmail, purchaseEmail, type Notifier } from "./notify.
 import { statusView } from "./status.ts";
 import { googleAuthUrl, googleIdentity, type GoogleConfig } from "./google.ts";
 import { buildMcpServer, handleMcp } from "./mcp.ts";
-import { clientMetadata, destination, isChallenge, MCP_PATH, redirectAllowed, redirectWith, RESOURCE_METADATA_PATH, resourceMetadata, s256, SERVER_METADATA_PATH, serverMetadata } from "./oauth.ts";
+import { clientMetadata, destination, isChallenge, MCP_PATH, proves, redirectAllowed, redirectWith, RESOURCE_METADATA_PATH, resourceMetadata, SERVER_METADATA_PATH, serverMetadata } from "./oauth.ts";
 import { NO_FIRST_KEY, type ApiKeyRow, type Db, type KeyRow, type OauthClientRow, type UsageDay } from "./db.ts";
 import type { FetchLike, Logger } from "./types.ts";
 
@@ -639,7 +639,7 @@ export function createApp({ db, verifier, notifier, config, fetchImpl = fetch, l
     limit(confirmBuckets, ip, "sign-in attempts from this address");
     const body = await readJson(req);
     const row = db.takeGoogleTicket(hashKey(String(body["ticket"] ?? "")));
-    if (!row?.email || now() - Date.parse(row.created_at) > GOOGLE_TICKET_MS || s256(String(body["verifier"] ?? "")) !== row.challenge) {
+    if (!row?.email || now() - Date.parse(row.created_at) > GOOGLE_TICKET_MS || !proves(body["verifier"], row.challenge)) {
       throw new HttpError(400, "invalid_google_login", "This sign-in with Google is not valid or has ended. Start again.");
     }
     return [201, enter(row.email, ip, "google")];
@@ -761,6 +761,9 @@ export function createApp({ db, verifier, notifier, config, fetchImpl = fetch, l
   /** What the consent page shows. */
   function oauthConsent(req: IncomingMessage, url: URL): Reply {
     const { account } = owner(req);
+    // RFC 6749, 3.1: a parameter comes once. With two of them, this page and the answer could each read another one.
+    const names = [...url.searchParams.keys()];
+    if (new Set(names).size !== names.length) throw new HttpError(400, "repeated_parameter", "The request of the app has a parameter two times.");
     const r = oauthRequest(Object.fromEntries(url.searchParams));
     return [200, { client_name: r.client.name, ...destination(r.redirectUri), email: account.email, credits: account.credits, too_many_keys: db.countKeysWithout(account.id, r.client.client_id) >= MAX_KEYS }];
   }
@@ -785,7 +788,7 @@ export function createApp({ db, verifier, notifier, config, fetchImpl = fetch, l
     if (form.get("grant_type") !== "authorization_code") return oauthError(400, "unsupported_grant_type", "This server supports grant_type=authorization_code only.");
     const row = db.takeOauthCode(hashKey(form.get("code") ?? ""));
     const redirectUri = form.get("redirect_uri");
-    const good = row && now() - Date.parse(row.created_at) <= OAUTH_CODE_MS && row.client_id === form.get("client_id") && (redirectUri === null || redirectUri === row.redirect_uri) && s256(form.get("code_verifier") ?? "") === row.challenge;
+    const good = row && now() - Date.parse(row.created_at) <= OAUTH_CODE_MS && row.client_id === form.get("client_id") && (redirectUri === null || redirectUri === row.redirect_uri) && proves(form.get("code_verifier"), row.challenge);
     if (!good) return oauthError(400, "invalid_grant", "The code is not valid, was used already, or has ended. Start again.");
     const account = db.keyById(row.account_id);
     const client = db.oauthClient(row.client_id);

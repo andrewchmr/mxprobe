@@ -29,7 +29,7 @@ const hash = (u: URL) => new URLSearchParams(u.hash.slice(1));
 // ------------------------------------------------------------ Google
 
 /** A fake Google: answers the token request with the claims that `claims` gives. */
-async function withGoogle(claims: Record<string, unknown>, fn: (t: Booted, go: () => Promise<URL>, sent: URLSearchParams[]) => Promise<void>, deps: BootDeps = {}) {
+async function withGoogle(claims: Record<string, unknown>, fn: (t: Booted, go: (secret?: string) => Promise<URL>, sent: URLSearchParams[]) => Promise<void>, deps: BootDeps = {}) {
   let nonce = "";
   const sent: URLSearchParams[] = [];
   const t = await boot(
@@ -44,8 +44,8 @@ async function withGoogle(claims: Record<string, unknown>, fn: (t: Booted, go: (
       },
     },
   );
-  const go = async () => {
-    const to = await visit(t, `/v1/login/google?challenge=${s256(VERIFIER)}`);
+  const go = async (secret = VERIFIER) => {
+    const to = await visit(t, `/v1/login/google?challenge=${s256(secret)}`);
     assert.equal(to.origin, "https://accounts.google.com");
     assert.equal(to.searchParams.get("redirect_uri"), "https://api.mxprobe.dev/v1/login/google/callback");
     nonce = to.searchParams.get("nonce")!;
@@ -81,6 +81,17 @@ test("google: a ticket without the secret of the browser gives nothing, and is u
     assert.equal((await t.api("POST", "/v1/login/google", { ticket, verifier: "w".repeat(43) })).body.error, "invalid_google_login");
     assert.equal((await t.api("POST", "/v1/login/google", { ticket, verifier: VERIFIER })).body.error, "invalid_google_login");
     assert.equal(t.db.keyByEmail("a@gmail.com"), null);
+  }));
+
+test("google: a ticket that another person made for a browser with no secret gives nothing", () =>
+  withGoogle({ email: "attacker@gmail.com" }, async (t, go) => {
+    for (const verifier of ["", undefined, null, []]) {
+      const ticket = hash(await go("")).get("google");
+      assert.ok(ticket);
+      assert.equal((await t.api("POST", "/v1/login/google", { ticket, verifier })).body.error, "invalid_google_login");
+    }
+    const short = hash(await go("short")).get("google");
+    assert.equal((await t.api("POST", "/v1/login/google", { ticket: short, verifier: "short" })).body.error, "invalid_google_login");
   }));
 
 test("google: a ticket ends after two minutes", async () => {
@@ -169,6 +180,9 @@ test("oauth: discovery, consent, exchange, and the key of the app in the dashboa
     const client = await register(t, "  Claude\u202e \n app ");
     const page = await t.api("GET", `/v1/oauth/request?${new URLSearchParams(request(client) as Record<string, string>)}`, undefined, session);
     assert.deepEqual(page.body, { client_name: "Claude app", sent_to: "claude.ai", sent_to_kind: "site", email: "ops@good.test", credits: 100, too_many_keys: false });
+
+    const twice = `${new URLSearchParams(request(client) as Record<string, string>)}&redirect_uri=${encodeURIComponent(CALLBACK)}`;
+    assert.equal((await t.api("GET", `/v1/oauth/request?${twice}`, undefined, session)).body.error, "repeated_parameter");
 
     const no = await t.api("POST", "/v1/oauth/authorize", request(client), session);
     assert.equal(new URL(no.body.redirect).searchParams.get("error"), "access_denied");

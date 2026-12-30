@@ -2,7 +2,7 @@
 // sends only its hash. The API sends the browser back to /login with a ticket in the hash of the
 // address, and the ticket works only together with the secret. So a ticket that another person made
 // cannot sign this browser in to their account.
-import { api } from './api';
+import { ApiError, api } from './api';
 import { API_CALLS } from './site';
 
 const KEY = 'mxprobe_google';
@@ -35,8 +35,10 @@ export function takeGoogleReturn(): { ticket?: string; error?: string } | null {
 }
 
 export async function finishGoogle(ticket: string) {
-  const verifier = sessionStorage.getItem(KEY) ?? '';
+  const verifier = sessionStorage.getItem(KEY);
   sessionStorage.removeItem(KEY);
+  // This browser did not start a sign-in: the ticket is of another person.
+  if (!verifier) throw new ApiError(400, { error: 'invalid_google_login' });
   return api<{ session_token: string; new_account: boolean }>('POST', '/v1/login/google', {
     ticket,
     verifier,
