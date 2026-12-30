@@ -62,7 +62,7 @@ export const account: AccountTexts = {
     emailPlaceholder: 'you@company.com',
     send: 'メールでコードを受け取る',
     sending: '送信中…',
-    agree: `パスワードは不要です。新しいアドレスの場合は、${FREE} 回の無料チェックが付いたアカウントを作成します。カード登録も不要です。続行すると、[利用規約](/terms)と[プライバシーポリシー](/privacy)に同意したことになります。`,
+    hint: `${FREE} 回無料、カード登録不要。`,
     connecting: 'アプリをアカウントに接続するには、ログインしてください。',
     sent: '{email} にコードを送信しました。このブラウザで、ここに入力してください。',
     code: '8 桁のコード',

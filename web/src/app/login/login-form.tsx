@@ -210,9 +210,7 @@ export function LoginForm() {
               <Button type="submit" className="w-full" disabled={busy}>
                 {busy ? w.sending : w.send}
               </Button>
-              <p className="text-sm text-muted-foreground">
-                <Rich text={w.agree} lang={lang} linkClass={linkButton} />
-              </p>
+              <p className="text-sm text-muted-foreground">{w.hint}</p>
             </form>
           </>
         ) : (

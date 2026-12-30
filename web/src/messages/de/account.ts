@@ -63,7 +63,7 @@ export const account: AccountTexts = {
     emailPlaceholder: 'you@company.com',
     send: 'Code per E-Mail senden',
     sending: 'Wird gesendet…',
-    agree: `Kein Passwort. Eine neue Adresse bekommt ein Konto mit ${FREE} kostenlosen Prüfungen, und eine Karte ist nicht nötig. Wenn Sie fortfahren, stimmen Sie den [Nutzungsbedingungen](/terms) und der [Datenschutzerklärung](/privacy) zu.`,
+    hint: `${FREE} Prüfungen kostenlos, ohne Karte.`,
     connecting: 'Melden Sie sich an, um die App mit Ihrem Konto zu verbinden.',
     sent: 'Wir haben einen Code an {email} gesendet. Geben Sie ihn hier ein, in diesem Browser.',
     code: 'Achtstelliger Code',

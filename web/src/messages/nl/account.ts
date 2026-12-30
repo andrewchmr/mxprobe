@@ -59,7 +59,7 @@ export const account: AccountTexts = {
     emailPlaceholder: 'jij@bedrijf.nl',
     send: 'Mail me een code',
     sending: 'Bezig met versturen…',
-    agree: `Geen wachtwoord. Een nieuw adres krijgt een account met ${FREE} gratis checks, en een creditcard is niet nodig. Als je doorgaat, ga je akkoord met de [voorwaarden](/terms) en het [privacybeleid](/privacy).`,
+    hint: `${FREE} gratis checks, zonder creditcard.`,
     connecting: 'Log in om de app met je account te verbinden.',
     sent: 'We hebben een code gestuurd naar {email}. Vul die hier in, in deze browser.',
     code: 'Code van acht cijfers',

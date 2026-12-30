@@ -59,7 +59,7 @@ export const account = {
     emailPlaceholder: 'you@company.com',
     send: 'Email me a code',
     sending: 'Sending…',
-    agree: `No password. A new address gets an account with ${FREE} free checks, and no card is necessary. When you continue, you agree to the [terms](/terms) and the [privacy policy](/privacy).`,
+    hint: `${FREE} free checks, no card.`,
     /** Shown when an app waits for access. */
     connecting: 'Sign in to connect the app to your account.',
     sent: 'We sent a code to {email}. Enter it here, in this browser.',

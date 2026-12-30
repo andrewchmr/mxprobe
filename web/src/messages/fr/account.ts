@@ -61,7 +61,7 @@ export const account: AccountTexts = {
     emailPlaceholder: 'you@company.com',
     send: 'Recevoir un code par e-mail',
     sending: 'Envoi…',
-    agree: `Pas de mot de passe. Une nouvelle adresse reçoit un compte avec ${FREE} vérifications gratuites, et aucune carte n’est nécessaire. En continuant, vous acceptez les [conditions d’utilisation](/terms) et la [politique de confidentialité](/privacy).`,
+    hint: `${FREE} vérifications gratuites, sans carte.`,
     connecting: 'Connectez-vous pour relier l’application à votre compte.',
     sent: 'Nous avons envoyé un code à {email}. Saisissez-le ici, dans ce navigateur.',
     code: 'Code à huit chiffres',

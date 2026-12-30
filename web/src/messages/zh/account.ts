@@ -51,7 +51,7 @@ export const account: AccountTexts = {
     emailPlaceholder: 'you@company.com',
     send: '发送验证码到邮箱',
     sending: '发送中…',
-    agree: `无需密码。新地址会获得一个带有 ${FREE} 次免费检测的账户，无需绑定银行卡。继续即表示您同意[服务条款](/terms)和[隐私政策](/privacy)。`,
+    hint: `${FREE} 次免费检测，无需绑定银行卡。`,
     connecting: '登录后即可将应用连接到您的账户。',
     sent: '我们已向 {email} 发送验证码。请在此浏览器中输入。',
     code: '8 位验证码',
