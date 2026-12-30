@@ -53,9 +53,9 @@ export async function createCheckoutSession({ secretKey, priceId, quantity, keyI
     "metadata[key_id]": String(keyId),
     "metadata[packs]": String(quantity),
     "payment_intent_data[description]": description,
-    // The Stripe account has another name (CMS Brew); the top of the payment page shows this one.
+    // The name at the top of the payment page, whatever the name of the Stripe account is.
     "branding_settings[display_name]": "MX Probe",
-    // This option does not change the card line: it reads "CMSBREW* MXPROBE".
+    // The card line is the prefix of the Stripe account, then this.
     "payment_intent_data[statement_descriptor_suffix]": "MXPROBE",
     // Pinned on purpose: automatic payment methods reject a USD session on a
     // non-US account (local methods are EUR/PLN only).

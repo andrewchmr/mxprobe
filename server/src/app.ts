@@ -495,7 +495,7 @@ export function createApp({ db, verifier, notifier, config, fetchImpl = fetch, l
     try {
       if (event.type === "checkout.session.completed" || event.type === "checkout.session.async_payment_succeeded") {
         const s = event.data?.object ?? {};
-        // The Stripe account has other products (CMS Brew, mxgate), and this
+        // The Stripe account can have other products, and this
         // endpoint gets their checkout sessions too. Ours carry the key in
         // metadata.key_id; a session without it is not ours. Never read
         // client_reference_id: another product's id there once paid out
