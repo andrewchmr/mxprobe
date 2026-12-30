@@ -134,7 +134,8 @@ Your payment link, good for this key at any time:
 
   ${buyUrl}
 
-Docs: ${siteUrl}
+Your dashboard (usage, keys, payments; sign in with this address): ${siteUrl}/dashboard
+Docs: ${siteUrl}/docs
 Questions or a bug: reply to this email.`,
   };
 }
@@ -147,5 +148,18 @@ export function purchaseEmail({ credits, total, apiUrl }: { credits: number; tot
 Check any time with GET ${apiUrl}/v1/balance or \`npx mxprobe balance\`.
 
 Thank you. Reply to this email if anything looks wrong.`,
+  };
+}
+
+export function loginEmail({ code, siteUrl, minutes }: { code: string; siteUrl: string; minutes: number }): MailBody {
+  return {
+    subject: `MX Probe sign-in code: ${code}`,
+    text: `Your sign-in code for ${siteUrl} is:
+
+  ${code}
+
+It works once, for ${minutes} minutes. Type it on the page that asked for it.
+
+If you did not ask for it, ignore this email. Nobody can sign in without the code.`,
   };
 }

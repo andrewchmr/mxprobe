@@ -23,6 +23,8 @@ export interface SignupResponse {
   message: string;
   /** The key's payment link; it never expires. */
   checkout_url?: string;
+  /** Only when the body asked for it with {"session": true}. */
+  session_token?: string;
 }
 
 export interface VerifyResponse {
@@ -48,4 +50,92 @@ export interface CheckoutResponse {
   packs: number;
   session_id: string;
   message: string;
+}
+
+// ------------------------------------------------------------ the dashboard
+
+export interface LoginResponse {
+  message: string;
+}
+
+/** A sign-in of the dashboard: a bearer token that ends at expires_at. */
+export interface SessionResponse {
+  session_token: string;
+  expires_at: string;
+}
+
+export interface AccountResponse {
+  email: string;
+  credits: number;
+  checks_total: number;
+  created_at: string;
+  has_purchased: boolean;
+  pack: { credits: number; usd: number };
+  checks_per_minute: number;
+  /** False when the server cannot take a payment. */
+  payments: boolean;
+}
+
+export interface ApiKeyView {
+  id: number;
+  name: string;
+  prefix: string;
+  created_at: string;
+  last_used_at: string | null;
+}
+
+export interface KeysResponse {
+  keys: ApiKeyView[];
+  max: number;
+}
+
+export interface NewKeyResponse {
+  /** The key itself. This is the only answer that has it. */
+  api_key: string;
+  key: ApiKeyView;
+}
+
+export interface UsageCounts {
+  requests: number;
+  checks: number;
+  send: number;
+  hold: number;
+  kill: number;
+  /** Credits used, after the refunds. */
+  credits: number;
+}
+
+export interface UsageResponse {
+  /** One entry per UTC day, the oldest first. */
+  days: (UsageCounts & { day: string })[];
+  total: UsageCounts;
+}
+
+export interface CreditsHistoryResponse {
+  /** The newest first, at most 100. The refunds of one day are one event. */
+  events: { id: number; kind: "signup" | "purchase" | "refund" | "manual"; delta: number; amount_cents: number | null; currency: string | null; created_at: string }[];
+}
+
+export type StatusState = "operational" | "degraded" | "outage" | "unknown";
+
+export interface StatusCheckView {
+  name: string;
+  ok: boolean;
+  detail: string;
+  last_check_at: string;
+  last_ok_at: string | null;
+  /** Percent of good runs in the window; null without a run. */
+  success_rate: number | null;
+  /** Percent of good runs per day of `days`; null for a day without a run. */
+  daily: (number | null)[];
+}
+
+export interface StatusResponse {
+  state: StatusState;
+  updated_at: string | null;
+  /** True when the newest run is too old to say something about now. */
+  stale: boolean;
+  window_days: number;
+  days: string[];
+  checks: StatusCheckView[];
 }

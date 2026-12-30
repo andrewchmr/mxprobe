@@ -74,8 +74,67 @@ CREATE TABLE IF NOT EXISTS feedback (
   ip TEXT,
   created_at TEXT NOT NULL DEFAULT (${NOW})
 );
+-- The API keys of an account. "keys" is the account (one row per address);
+-- its key_hash is the first key and stays the secret of the payment link, so
+-- it is never changed, not even when that key is revoked here.
+CREATE TABLE IF NOT EXISTS api_keys (
+  id INTEGER PRIMARY KEY,
+  account_id INTEGER NOT NULL REFERENCES keys(id),
+  key_hash TEXT NOT NULL UNIQUE,
+  key_prefix TEXT NOT NULL,
+  name TEXT NOT NULL,
+  created_at TEXT NOT NULL DEFAULT (${NOW}),
+  last_used_at TEXT,
+  revoked_at TEXT
+);
+CREATE INDEX IF NOT EXISTS api_keys_account ON api_keys(account_id);
+-- One open sign-in code per account.
+CREATE TABLE IF NOT EXISTS login_codes (
+  account_id INTEGER PRIMARY KEY REFERENCES keys(id),
+  code_hash TEXT NOT NULL,
+  attempts INTEGER NOT NULL DEFAULT 0,
+  created_at TEXT NOT NULL
+);
+-- A session token of the dashboard. It works until expires_at or sign-out.
+CREATE TABLE IF NOT EXISTS sessions (
+  id INTEGER PRIMARY KEY,
+  account_id INTEGER NOT NULL REFERENCES keys(id),
+  token_hash TEXT NOT NULL UNIQUE,
+  created_at TEXT NOT NULL,
+  expires_at TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS sessions_account ON sessions(account_id);
+-- Counts per account and day, for the usage page. No addresses.
+CREATE TABLE IF NOT EXISTS usage_daily (
+  account_id INTEGER NOT NULL REFERENCES keys(id),
+  day TEXT NOT NULL,
+  requests INTEGER NOT NULL DEFAULT 0,
+  checks INTEGER NOT NULL DEFAULT 0,
+  send INTEGER NOT NULL DEFAULT 0,
+  hold INTEGER NOT NULL DEFAULT 0,
+  kill INTEGER NOT NULL DEFAULT 0,
+  credits INTEGER NOT NULL DEFAULT 0,
+  PRIMARY KEY (account_id, day)
+);
+-- The status page: the newest result of each health check, and counts per day.
+CREATE TABLE IF NOT EXISTS status_checks (
+  name TEXT PRIMARY KEY,
+  position INTEGER NOT NULL,
+  ok INTEGER NOT NULL,
+  detail TEXT NOT NULL,
+  last_check_at TEXT NOT NULL,
+  last_ok_at TEXT
+);
+CREATE TABLE IF NOT EXISTS status_days (
+  day TEXT NOT NULL,
+  name TEXT NOT NULL,
+  ok INTEGER NOT NULL DEFAULT 0,
+  total INTEGER NOT NULL DEFAULT 0,
+  PRIMARY KEY (day, name)
+);
 `;
 
+/** An account: one address, one balance. The API keys are in ApiKeyRow. */
 export interface KeyRow {
   id: number;
   key_hash: string;
@@ -94,6 +153,66 @@ export interface KeyRow {
 
 /** A key as `admin keys` lists it: everything but the hash. */
 export type KeyListing = Omit<KeyRow, "key_hash">;
+
+export interface ApiKeyRow {
+  id: number;
+  account_id: number;
+  key_prefix: string;
+  name: string;
+  created_at: string;
+  last_used_at: string | null;
+  revoked_at: string | null;
+}
+
+export interface LoginCodeRow {
+  account_id: number;
+  code_hash: string;
+  attempts: number;
+  created_at: string;
+}
+
+export interface SessionRow {
+  id: number;
+  account_id: number;
+  created_at: string;
+  expires_at: string;
+}
+
+export interface CreditEventRow {
+  id: number;
+  delta: number;
+  kind: CreditKind;
+  /** What the person paid, in cents; null for older purchases and for every other kind. */
+  amount_cents: number | null;
+  currency: string | null;
+  created_at: string;
+}
+
+export interface UsageDay {
+  day: string;
+  requests: number;
+  checks: number;
+  send: number;
+  hold: number;
+  kill: number;
+  credits: number;
+}
+
+export interface StatusCheckRow {
+  name: string;
+  /** 0 or 1 */
+  ok: number;
+  detail: string;
+  last_check_at: string;
+  last_ok_at: string | null;
+}
+
+export interface StatusDayRow {
+  day: string;
+  name: string;
+  ok: number;
+  total: number;
+}
 
 export type CreditKind = "signup" | "purchase" | "refund" | "manual";
 
@@ -137,14 +256,39 @@ export interface Db {
   readonly raw: DatabaseSync;
   createKey(key: NewKey): KeyRow;
   keyById(id: number | bigint): KeyRow | null;
-  keyByHash(hash: string): KeyRow | null;
+  /** The account of an API key, and the key. A revoked key is returned too: the caller tells the person. */
+  accountByApiKey(hash: string): { account: KeyRow; apiKey: ApiKeyRow } | null;
   keyByEmail(email: string): KeyRow | null;
   signupsFromIp(ip: string, sinceIso: string): number;
   /** Keys whose address is on this domain. */
   keysOnDomain(domain: string): number;
   /** Atomic: false when the key has fewer than n credits. */
   chargeCredits(keyId: number, n: number): boolean;
-  addCredits(keyId: number, n: number, kind: CreditKind, ref?: string | null): KeyRow;
+  addCredits(keyId: number, n: number, kind: CreditKind, ref?: string | null, paid?: { amountCents: number; currency: string } | null): KeyRow;
+  /** The newest credit events. Refunds of one day are one row. */
+  creditEvents(accountId: number, limit?: number): CreditEventRow[];
+  /** The API keys that work, the newest first. */
+  apiKeysOf(accountId: number): ApiKeyRow[];
+  /** Null when the account has `max` keys that work. */
+  addApiKey(accountId: number, key: { name: string; keyHash: string; keyPrefix: string }, max: number): ApiKeyRow | null;
+  /** False when the account has no such key that works. */
+  revokeApiKey(accountId: number, id: number): boolean;
+  touchApiKey(id: number): void;
+  setLoginCode(accountId: number, codeHash: string, atIso: string): void;
+  loginCodeOf(accountId: number): LoginCodeRow | null;
+  failLoginCode(accountId: number): void;
+  clearLoginCode(accountId: number): void;
+  createSession(accountId: number, tokenHash: string, atIso: string, expiresIso: string): void;
+  sessionByHash(tokenHash: string): SessionRow | null;
+  deleteSession(id: number): void;
+  /** Delete the sessions that ended before the ISO timestamp. */
+  pruneSessions(beforeIso: string): number;
+  countUsage(accountId: number, day: string, u: Omit<UsageDay, "day">): void;
+  usageOf(accountId: number, sinceDay: string): UsageDay[];
+  /** One run of the health check. */
+  recordStatus(atIso: string, checks: readonly { name: string; ok: boolean; detail: string }[]): void;
+  statusChecks(): StatusCheckRow[];
+  statusDays(sinceDay: string): StatusDayRow[];
   setRevoked(email: string, flag: boolean): boolean;
   /** True for the one caller that may send the low-credit mail; a purchase clears it. */
   claimLowNotice(keyId: number): boolean;
@@ -178,17 +322,52 @@ export function openDb(path = ":memory:"): Db {
   // Columns added after the first deploy; CREATE TABLE IF NOT EXISTS skips them on an old file.
   const keyColumns = new Set(db.prepare("PRAGMA table_info(keys)").all().map((c) => String(c["name"])));
   if (!keyColumns.has("low_notice_at")) db.exec("ALTER TABLE keys ADD COLUMN low_notice_at TEXT");
+  const eventColumns = new Set(db.prepare("PRAGMA table_info(credit_events)").all().map((c) => String(c["name"])));
+  if (!eventColumns.has("amount_cents")) db.exec("ALTER TABLE credit_events ADD COLUMN amount_cents INTEGER");
+  if (!eventColumns.has("currency")) db.exec("ALTER TABLE credit_events ADD COLUMN currency TEXT");
+  db.exec("CREATE INDEX IF NOT EXISTS credit_events_key ON credit_events(key_id)");
+  // Accounts from before the api_keys table: their one key moves in. A key that is there stays as it is.
+  db.exec(`INSERT OR IGNORE INTO api_keys (account_id, key_hash, key_prefix, name, created_at, last_used_at)
+    SELECT id, key_hash, key_prefix, 'Default', created_at, last_used_at FROM keys`);
 
   const q = {
     insertKey: db.prepare("INSERT INTO keys (key_hash, key_prefix, email, credits, signup_ip) VALUES (?, ?, ?, ?, ?)"),
     keyById: db.prepare("SELECT * FROM keys WHERE id = ?"),
-    keyByHash: db.prepare("SELECT * FROM keys WHERE key_hash = ?"),
+    apiKeyByHash: db.prepare("SELECT id, account_id, key_prefix, name, created_at, last_used_at, revoked_at FROM api_keys WHERE key_hash = ?"),
+    apiKeyById: db.prepare("SELECT id, account_id, key_prefix, name, created_at, last_used_at, revoked_at FROM api_keys WHERE id = ?"),
+    apiKeysOf: db.prepare("SELECT id, account_id, key_prefix, name, created_at, last_used_at, revoked_at FROM api_keys WHERE account_id = ? AND revoked_at IS NULL ORDER BY created_at DESC, id DESC"),
+    insertApiKey: db.prepare("INSERT INTO api_keys (account_id, key_hash, key_prefix, name) VALUES (?, ?, ?, ?)"),
+    revokeApiKey: db.prepare(`UPDATE api_keys SET revoked_at = ${NOW} WHERE id = ? AND account_id = ? AND revoked_at IS NULL`),
+    touchApiKey: db.prepare(`UPDATE api_keys SET last_used_at = ${NOW} WHERE id = ?`),
+    setLoginCode: db.prepare("INSERT INTO login_codes (account_id, code_hash, attempts, created_at) VALUES (?, ?, 0, ?) ON CONFLICT(account_id) DO UPDATE SET code_hash = excluded.code_hash, attempts = 0, created_at = excluded.created_at"),
+    loginCodeOf: db.prepare("SELECT * FROM login_codes WHERE account_id = ?"),
+    failLoginCode: db.prepare("UPDATE login_codes SET attempts = attempts + 1 WHERE account_id = ?"),
+    clearLoginCode: db.prepare("DELETE FROM login_codes WHERE account_id = ?"),
+    createSession: db.prepare("INSERT INTO sessions (account_id, token_hash, created_at, expires_at) VALUES (?, ?, ?, ?)"),
+    sessionByHash: db.prepare("SELECT id, account_id, created_at, expires_at FROM sessions WHERE token_hash = ?"),
+    deleteSession: db.prepare("DELETE FROM sessions WHERE id = ?"),
+    pruneSessions: db.prepare("DELETE FROM sessions WHERE expires_at < ?"),
+    creditEvents: db.prepare(`SELECT MAX(id) AS id, SUM(delta) AS delta, kind, MAX(amount_cents) AS amount_cents, MAX(currency) AS currency, MAX(created_at) AS created_at
+      FROM credit_events WHERE key_id = ? AND delta <> 0
+      GROUP BY kind, CASE WHEN kind = 'refund' THEN substr(created_at, 1, 10) ELSE id END
+      ORDER BY MAX(created_at) DESC, MAX(id) DESC LIMIT ?`),
+    countUsage: db.prepare(`INSERT INTO usage_daily (account_id, day, requests, checks, send, hold, kill, credits) VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+      ON CONFLICT(account_id, day) DO UPDATE SET requests = requests + excluded.requests, checks = checks + excluded.checks, send = send + excluded.send,
+        hold = hold + excluded.hold, kill = kill + excluded.kill, credits = credits + excluded.credits`),
+    usageOf: db.prepare("SELECT day, requests, checks, send, hold, kill, credits FROM usage_daily WHERE account_id = ? AND day >= ? ORDER BY day"),
+    statusUpsert: db.prepare(`INSERT INTO status_checks (name, position, ok, detail, last_check_at, last_ok_at) VALUES (?, ?, ?, ?, ?, ?)
+      ON CONFLICT(name) DO UPDATE SET position = excluded.position, ok = excluded.ok, detail = excluded.detail, last_check_at = excluded.last_check_at,
+        last_ok_at = coalesce(excluded.last_ok_at, status_checks.last_ok_at)`),
+    statusDay: db.prepare("INSERT INTO status_days (day, name, ok, total) VALUES (?, ?, ?, 1) ON CONFLICT(day, name) DO UPDATE SET ok = ok + excluded.ok, total = total + 1"),
+    statusPrune: db.prepare("DELETE FROM status_days WHERE day < date(?, '-120 days')"),
+    statusChecks: db.prepare("SELECT name, ok, detail, last_check_at, last_ok_at FROM status_checks ORDER BY position, name"),
+    statusDays: db.prepare("SELECT day, name, ok, total FROM status_days WHERE day >= ?"),
     keyByEmail: db.prepare("SELECT * FROM keys WHERE email = ?"),
     signupsFromIp: db.prepare("SELECT COUNT(*) AS n FROM keys WHERE signup_ip = ? AND created_at > ?"),
     keysOnDomain: db.prepare("SELECT COUNT(*) AS n FROM keys WHERE substr(email, instr(email, '@') + 1) = ?"),
     charge: db.prepare(`UPDATE keys SET credits = credits - ?, checks_total = checks_total + ?, last_used_at = ${NOW} WHERE id = ? AND credits >= ?`),
     credit: db.prepare("UPDATE keys SET credits = credits + ? WHERE id = ?"),
-    creditEvent: db.prepare("INSERT INTO credit_events (key_id, delta, kind, ref) VALUES (?, ?, ?, ?)"),
+    creditEvent: db.prepare("INSERT INTO credit_events (key_id, delta, kind, ref, amount_cents, currency) VALUES (?, ?, ?, ?, ?, ?)"),
     setRevoked: db.prepare("UPDATE keys SET revoked = ? WHERE email = ?"),
     claimLowNotice: db.prepare(`UPDATE keys SET low_notice_at = ${NOW} WHERE id = ? AND low_notice_at IS NULL`),
     releaseLowNotice: db.prepare("UPDATE keys SET low_notice_at = NULL WHERE id = ?"),
@@ -227,12 +406,16 @@ export function openDb(path = ":memory:"): Db {
     createKey({ email, keyHash, keyPrefix, credits, ip }) {
       return transaction("BEGIN IMMEDIATE", () => {
         const { lastInsertRowid } = q.insertKey.run(keyHash, keyPrefix, email, credits, ip ?? null);
-        q.creditEvent.run(lastInsertRowid, credits, "signup", null);
+        q.insertApiKey.run(lastInsertRowid, keyHash, keyPrefix, "Default");
+        q.creditEvent.run(lastInsertRowid, credits, "signup", null, null, null);
         return keyRow(lastInsertRowid);
       });
     },
     keyById: (id) => plain<KeyRow>(q.keyById.get(id)),
-    keyByHash: (hash) => plain<KeyRow>(q.keyByHash.get(hash)),
+    accountByApiKey(hash) {
+      const apiKey = plain<ApiKeyRow>(q.apiKeyByHash.get(hash));
+      return apiKey ? { account: keyRow(apiKey.account_id), apiKey } : null;
+    },
     keyByEmail: (email) => plain<KeyRow>(q.keyByEmail.get(email)),
     signupsFromIp: (ip, sinceIso) => count(q.signupsFromIp.get(ip, sinceIso)),
     keysOnDomain: (domain) => count(q.keysOnDomain.get(domain)),
@@ -241,14 +424,51 @@ export function openDb(path = ":memory:"): Db {
       if (n <= 0) return true;
       return Number(q.charge.run(n, n, keyId, n).changes) === 1;
     },
-    addCredits(keyId, n, kind, ref = null) {
+    addCredits(keyId, n, kind, ref = null, paid = null) {
       return transaction("BEGIN IMMEDIATE", () => {
         q.credit.run(n, keyId);
-        q.creditEvent.run(keyId, n, kind, ref);
+        q.creditEvent.run(keyId, n, kind, ref, paid?.amountCents ?? null, paid?.currency ?? null);
         if (kind === "purchase") q.releaseLowNotice.run(keyId);
         return keyRow(keyId);
       });
     },
+    creditEvents: (accountId, limit = 100) => plainAll<CreditEventRow>(q.creditEvents.all(accountId, limit)),
+
+    apiKeysOf: (accountId) => plainAll<ApiKeyRow>(q.apiKeysOf.all(accountId)),
+    addApiKey(accountId, { name, keyHash, keyPrefix }, max) {
+      return transaction("BEGIN IMMEDIATE", () => {
+        if (q.apiKeysOf.all(accountId).length >= max) return null;
+        const { lastInsertRowid } = q.insertApiKey.run(accountId, keyHash, keyPrefix, name);
+        return plain<ApiKeyRow>(q.apiKeyById.get(lastInsertRowid));
+      });
+    },
+    revokeApiKey: (accountId, id) => Number(q.revokeApiKey.run(id, accountId).changes) === 1,
+    touchApiKey: (id) => void q.touchApiKey.run(id),
+
+    setLoginCode: (accountId, codeHash, atIso) => void q.setLoginCode.run(accountId, codeHash, atIso),
+    loginCodeOf: (accountId) => plain<LoginCodeRow>(q.loginCodeOf.get(accountId)),
+    failLoginCode: (accountId) => void q.failLoginCode.run(accountId),
+    clearLoginCode: (accountId) => void q.clearLoginCode.run(accountId),
+    createSession: (accountId, tokenHash, atIso, expiresIso) => void q.createSession.run(accountId, tokenHash, atIso, expiresIso),
+    sessionByHash: (tokenHash) => plain<SessionRow>(q.sessionByHash.get(tokenHash)),
+    deleteSession: (id) => void q.deleteSession.run(id),
+    pruneSessions: (beforeIso) => Number(q.pruneSessions.run(beforeIso).changes),
+
+    countUsage: (accountId, day, u) => void q.countUsage.run(accountId, day, u.requests, u.checks, u.send, u.hold, u.kill, u.credits),
+    usageOf: (accountId, sinceDay) => plainAll<UsageDay>(q.usageOf.all(accountId, sinceDay)),
+
+    recordStatus(atIso, checks) {
+      transaction("BEGIN IMMEDIATE", () => {
+        checks.forEach((c, i) => {
+          q.statusUpsert.run(c.name, i, c.ok ? 1 : 0, c.detail.slice(0, 300), atIso, c.ok ? atIso : null);
+          q.statusDay.run(atIso.slice(0, 10), c.name, c.ok ? 1 : 0);
+        });
+        q.statusPrune.run(atIso.slice(0, 10));
+      });
+    },
+    statusChecks: () => plainAll<StatusCheckRow>(q.statusChecks.all()),
+    statusDays: (sinceDay) => plainAll<StatusDayRow>(q.statusDays.all(sinceDay)),
+
     setRevoked: (email, flag) => Number(q.setRevoked.run(flag ? 1 : 0, email).changes) === 1,
     claimLowNotice: (keyId) => Number(q.claimLowNotice.run(keyId).changes) === 1,
     releaseLowNotice: (keyId) => void q.releaseLowNotice.run(keyId),

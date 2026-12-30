@@ -1,22 +1,30 @@
 // The HTTP app: a request handler over node:http. Built by createApp() with
 // its dependencies passed in, so the tests run it against an in-memory
 // database, a canned verifier and fake Stripe, Resend and Telegram.
-import { createHash, randomBytes, timingSafeEqual } from "node:crypto";
+import { createHash, randomBytes, randomInt, timingSafeEqual } from "node:crypto";
 import type { IncomingMessage, ServerResponse } from "node:http";
 import { createRequire } from "node:module";
-import { parseAddress, checkDomain, errorMessage, summarize, type ApiErrorBody, type BalanceResponse, type CheckoutResponse, type Resolver, type SignupResponse, type Verifier, type VerifyResponse } from "mxprobe-core";
+import { parseAddress, checkDomain, errorMessage, summarize, type AccountResponse, type ApiErrorBody, type ApiKeyView, type BalanceResponse, type CheckoutResponse, type CreditsHistoryResponse, type KeysResponse, type LoginResponse, type NewKeyResponse, type Resolver, type SessionResponse, type SignupResponse, type UsageResponse, type Verifier, type VerifyResponse } from "mxprobe-core";
 import { createBuckets } from "./ratelimit.ts";
 import { isDisposableDomain } from "./disposable.ts";
 import { isFreeMailDomain } from "./freemail.ts";
 import { createCheckoutSession, verifyStripeSignature } from "./stripe.ts";
-import { signupEmail, purchaseEmail, type Notifier } from "./notify.ts";
-import type { Db, KeyRow } from "./db.ts";
+import { loginEmail, signupEmail, purchaseEmail, type Notifier } from "./notify.ts";
+import { statusView } from "./status.ts";
+import type { ApiKeyRow, Db, KeyRow, UsageDay } from "./db.ts";
 import type { FetchLike, Logger } from "./types.ts";
 
 /** The server version, read from package.json so a bump is one edit there. */
 export const VERSION: string = (createRequire(import.meta.url)("../package.json") as { version: string }).version;
 const MAX_BODY = 64 * 1024;
 const MAX_EMAILS = 100;
+/** API keys that work, per account. */
+export const MAX_KEYS = 10;
+const LOGIN_CODE_MINUTES = 10;
+const LOGIN_CODE_ATTEMPTS = 5;
+const LOGIN_MAIL_GAP_MS = 60_000;
+/** The usage page shows this many days at most. */
+const MAX_USAGE_DAYS = 90;
 
 type Extra = Omit<ApiErrorBody, "error" | "message">;
 
@@ -72,6 +80,8 @@ export interface AppConfig {
   signupsPerDayPerIp: number;
   siteUrl: string;
   apiUrl: string;
+  /** How long a sign-in of the dashboard works. */
+  sessionDays: number;
   /** Read the client IP from X-Forwarded-For (set behind Caddy). */
   trustProxy: boolean;
   stripeSecretKey: string | null;
@@ -128,6 +138,7 @@ export function createApp({ db, verifier, notifier, config, fetchImpl = fetch, l
     signupsPerDayPerIp: 3,
     siteUrl: "https://mxprobe.dev",
     apiUrl: "https://api.mxprobe.dev",
+    sessionDays: 30,
     trustProxy: false,
     stripeSecretKey: null,
     stripePriceId: null,
@@ -136,7 +147,12 @@ export function createApp({ db, verifier, notifier, config, fetchImpl = fetch, l
   };
   const checkBuckets = createBuckets({ capacity: cfg.checksPerMinute, refillPerSec: cfg.checksPerMinute / 60, now });
   const publicBuckets = createBuckets({ capacity: 10, refillPerSec: 10 / 3600, now });
+  // Sign-in has its own buckets: a person who mistypes a code must not run out of signups.
+  const loginBuckets = createBuckets({ capacity: 20, refillPerSec: 20 / 3600, now });
+  const loginMailBuckets = createBuckets({ capacity: 5, refillPerSec: 5 / 3600, now });
+  const confirmBuckets = createBuckets({ capacity: 15, refillPerSec: 15 / 3600, now });
   const startedAt = now();
+  const iso = (): string => new Date(now()).toISOString();
   const paymentsConfigured = !!(cfg.stripeSecretKey && cfg.stripePriceId);
 
   // ------------------------------------------------------------ helpers
@@ -184,15 +200,43 @@ export function createApp({ db, verifier, notifier, config, fetchImpl = fetch, l
     return v;
   }
 
-  function authenticate(req: IncomingMessage): KeyRow {
+  /** Who makes the call: an API key (mxp_...) or a sign-in of the dashboard (mxs_...). */
+  function credential(req: IncomingMessage): { account: KeyRow; sessionId: number | null } {
     const auth = req.headers.authorization ?? "";
     const header = req.headers["x-api-key"];
     const key = auth.match(/^Bearer\s+(\S+)$/i)?.[1] ?? (Array.isArray(header) ? header[0] : header);
     if (!key) throw new HttpError(401, "missing_api_key", 'Send the key as Authorization: Bearer <key>. No key yet? POST /v1/signup {"email"}.');
-    const row = db.keyByHash(hashKey(String(key)));
-    if (!row) throw new HttpError(401, "invalid_api_key", "That API key is not known");
-    if (row.revoked) throw new HttpError(403, "key_revoked", "This key was revoked. Write to hello@mxprobe.dev.");
-    return row;
+    if (key.startsWith("mxs_")) {
+      const session = db.sessionByHash(hashKey(key));
+      const account = session && session.expires_at > iso() ? db.keyById(session.account_id) : null;
+      if (!session || !account) throw new HttpError(401, "invalid_session", `That sign-in is not valid or has ended. Sign in again at ${cfg.siteUrl}/login.`);
+      requireActive(account);
+      return { account, sessionId: session.id };
+    }
+    const found = db.accountByApiKey(hashKey(key));
+    if (!found) throw new HttpError(401, "invalid_api_key", "That API key is not known");
+    requireActive(found.account);
+    if (found.apiKey.revoked_at !== null) throw new HttpError(403, "key_revoked", `This key was revoked in the dashboard. Make a new one: ${cfg.siteUrl}/dashboard/keys.`);
+    db.touchApiKey(found.apiKey.id);
+    return { account: found.account, sessionId: null };
+  }
+
+  function requireActive(account: KeyRow): void {
+    if (account.revoked) throw new HttpError(403, "key_revoked", "This key was revoked. Write to hello@mxprobe.dev.");
+  }
+
+  const authenticate = (req: IncomingMessage): KeyRow => credential(req).account;
+
+  /** For what only the owner may do. A leaked API key must not make keys that outlive it. */
+  function owner(req: IncomingMessage): { account: KeyRow; sessionId: number } {
+    const { account, sessionId } = credential(req);
+    if (sessionId === null) throw new HttpError(403, "sign_in_required", `This call needs a sign-in, not an API key. Sign in at ${cfg.siteUrl}/login.`);
+    return { account, sessionId };
+  }
+
+  function limit(buckets: ReturnType<typeof createBuckets>, id: string | number, what: string): void {
+    const r = buckets.take(id);
+    if (!r.ok) throw new HttpError(429, "rate_limited", `Too many ${what}. Wait ${r.retryAfterSec} seconds.`, { retry_after_seconds: r.retryAfterSec });
   }
 
   function publicLimit(req: IncomingMessage, what: string): void {
@@ -261,7 +305,7 @@ export function createApp({ db, verifier, notifier, config, fetchImpl = fetch, l
       throw new HttpError(429, "too_many_signups", `At most ${cfg.signupsPerDayPerIp} signups a day from one address`);
     }
     if (db.keyByEmail(email)) {
-      throw new HttpError(409, "already_registered", "This address already has a key; it was mailed at signup. Lost it? Reply to that email or write to hello@mxprobe.dev.");
+      throw new HttpError(409, "already_registered", `This address already has a key; it was mailed at signup. Lost it? Sign in at ${cfg.siteUrl}/login with a code by mail and make a new one.`);
     }
     const dns = await checkDomain(domain, { resolver: cfg.resolver });
     if (dns.verdict === "DEAD") throw new HttpError(422, "undeliverable_email", `That address cannot receive the key: ${dns.reason}`);
@@ -299,6 +343,8 @@ export function createApp({ db, verifier, notifier, config, fetchImpl = fetch, l
       mailed,
       message: `Keep this key; it is shown once${mailed ? " and was mailed to you" : ""}. Send it as Authorization: Bearer <key>. ${free}`,
       checkout_url: checkoutUrl,
+      // The site asks for a sign-in with the signup, so that the new account opens in the dashboard.
+      ...(body["session"] === true ? { session_token: newSession(row).session_token } : {}),
     };
     return [201, res];
   }
@@ -314,7 +360,7 @@ export function createApp({ db, verifier, notifier, config, fetchImpl = fetch, l
 
     const billable = emails.filter((e) => parseAddress(e).error === undefined).length;
     const rl = checkBuckets.take(keyRow.id, billable);
-    if (!rl.ok) throw new HttpError(429, "rate_limited", `${cfg.checksPerMinute} checks a minute per key`, { retry_after_seconds: rl.retryAfterSec });
+    if (!rl.ok) throw new HttpError(429, "rate_limited", `${cfg.checksPerMinute} checks a minute per account`, { retry_after_seconds: rl.retryAfterSec });
 
     if (!db.chargeCredits(keyRow.id, billable)) {
       const fresh = db.keyById(keyRow.id) ?? keyRow;
@@ -339,6 +385,7 @@ export function createApp({ db, verifier, notifier, config, fetchImpl = fetch, l
     const after = db.keyById(keyRow.id) ?? keyRow;
     lowCreditNotice(after);
     const summary = summarize(results);
+    db.countUsage(keyRow.id, iso().slice(0, 10), { requests: 1, checks: results.length, send: summary.send, hold: summary.hold, kill: summary.kill, credits: billable - refund });
     log.info(`[verify] ${keyRow.key_prefix} n=${results.length} send=${summary.send} hold=${summary.hold} kill=${summary.kill} ms=${ms} refund=${refund}`);
     const res: VerifyResponse = { results, summary, credits_used: billable - refund, credits_left: after.credits };
     return [200, res];
@@ -405,7 +452,8 @@ export function createApp({ db, verifier, notifier, config, fetchImpl = fetch, l
           const k = db.keyById(keyId);
           if (!k) throw new Error(`webhook: no key with id ${keyId}`);
           const credits = packs * cfg.packCredits;
-          const after = db.addCredits(k.id, credits, "purchase", s.id ?? null);
+          const paid = s.amount_total != null ? { amountCents: s.amount_total, currency: String(s.currency ?? "usd") } : null;
+          const after = db.addCredits(k.id, credits, "purchase", s.id ?? null, paid);
           const amount = s.amount_total != null ? `${(s.amount_total / 100).toFixed(2)} ${String(s.currency ?? "usd").toUpperCase()}` : "?";
           void notifier.email({ to: k.email, ...purchaseEmail({ credits, total: after.credits, apiUrl: cfg.apiUrl }), replyTo: "hello@mxprobe.dev" });
           void notifier.telegram(`PAID ${amount} by ${k.email}: +${credits.toLocaleString("en-US")} checks (${after.credits.toLocaleString("en-US")} on the key)`);
@@ -418,6 +466,127 @@ export function createApp({ db, verifier, notifier, config, fetchImpl = fetch, l
     }
     return [200, { received: true }];
   }
+
+  // ------------------------------------------------------------ the dashboard
+
+  const loginHash = (accountId: number, code: string): string => hashKey(`login:${accountId}:${code}`);
+
+  /** Mails a code. The answer is the same with or without an account. */
+  async function login(req: IncomingMessage): Promise<Reply> {
+    limit(loginBuckets, clientIp(req), "sign-in requests from this address");
+    const parsed = parseAddress((await readJson(req))["email"]);
+    if (parsed.error !== undefined) throw new HttpError(400, "invalid_email", `email: ${parsed.error}`);
+    const email = parsed.email.toLowerCase();
+    const account = db.keyByEmail(email);
+    const last = account ? db.loginCodeOf(account.id) : null;
+    const waits = last !== null && now() - Date.parse(last.created_at) < LOGIN_MAIL_GAP_MS;
+    if (account && !account.revoked && !waits && loginMailBuckets.take(account.id).ok) {
+      const code = String(randomInt(0, 1_000_000)).padStart(6, "0");
+      db.setLoginCode(account.id, loginHash(account.id, code), iso());
+      // Not awaited: the time of the answer must not tell that the account exists.
+      void notifier.email({ to: account.email, replyTo: "hello@mxprobe.dev", ...loginEmail({ code, siteUrl: cfg.siteUrl, minutes: LOGIN_CODE_MINUTES }) }).then((mailed) => {
+        if (mailed) return;
+        db.clearLoginCode(account.id);
+        log.error(`[login] the mail for account ${account.id} failed`);
+      });
+    }
+    const res: LoginResponse = { message: `If ${email} has an account, a six-digit code was mailed to it. The code works once, for ${LOGIN_CODE_MINUTES} minutes.` };
+    return [200, res];
+  }
+
+  async function confirmLogin(req: IncomingMessage): Promise<Reply> {
+    limit(confirmBuckets, clientIp(req), "sign-in attempts from this address");
+    const body = await readJson(req);
+    const parsed = parseAddress(body["email"]);
+    const code = typeof body["code"] === "string" ? body["code"].replace(/\s+/g, "") : "";
+    const refused = () => new HttpError(400, "invalid_login_code", `That code is not valid, was used already, had ${LOGIN_CODE_ATTEMPTS} wrong attempts, or is older than ${LOGIN_CODE_MINUTES} minutes. Ask for a new one.`);
+    if (parsed.error !== undefined || !/^\d{6}$/.test(code)) throw refused();
+    const account = db.keyByEmail(parsed.email.toLowerCase());
+    const row = account ? db.loginCodeOf(account.id) : null;
+    if (!account || !row) throw refused();
+    if (row.attempts >= LOGIN_CODE_ATTEMPTS || now() - Date.parse(row.created_at) > LOGIN_CODE_MINUTES * 60_000) throw refused();
+    if (!timingSafeEqual(Buffer.from(row.code_hash), Buffer.from(loginHash(account.id, code)))) {
+      db.failLoginCode(account.id);
+      throw refused();
+    }
+    db.clearLoginCode(account.id);
+    requireActive(account);
+    log.info(`[login] ${account.key_prefix}`);
+    return [201, newSession(account)];
+  }
+
+  function newSession(account: KeyRow): SessionResponse {
+    const token = `mxs_${randomBytes(24).toString("hex")}`;
+    const expiresAt = new Date(now() + cfg.sessionDays * 86_400_000).toISOString();
+    db.pruneSessions(iso());
+    db.createSession(account.id, hashKey(token), iso(), expiresAt);
+    return { session_token: token, expires_at: expiresAt };
+  }
+
+  function logout(req: IncomingMessage): Reply {
+    db.deleteSession(owner(req).sessionId);
+    return [200, { signed_out: true }];
+  }
+
+  function getAccount(req: IncomingMessage): Reply {
+    const { account } = owner(req);
+    const res: AccountResponse = {
+      email: account.email,
+      credits: account.credits,
+      checks_total: account.checks_total,
+      created_at: account.created_at,
+      has_purchased: db.creditEvents(account.id).some((e) => e.kind === "purchase"),
+      pack: { credits: cfg.packCredits, usd: cfg.packUsd },
+      checks_per_minute: cfg.checksPerMinute,
+      payments: paymentsConfigured,
+    };
+    return [200, res];
+  }
+
+  const keyView = (k: ApiKeyRow): ApiKeyView => ({ id: k.id, name: k.name, prefix: k.key_prefix, created_at: k.created_at, last_used_at: k.last_used_at });
+
+  function listKeys(req: IncomingMessage): Reply {
+    const res: KeysResponse = { keys: db.apiKeysOf(owner(req).account.id).map(keyView), max: MAX_KEYS };
+    return [200, res];
+  }
+
+  async function createKey(req: IncomingMessage): Promise<Reply> {
+    const { account } = owner(req);
+    const given = (await readJson(req))["name"];
+    const name = (typeof given === "string" ? given : "").replace(/\s+/g, " ").trim().slice(0, 60) || "Untitled";
+    const { key, hash, prefix } = newApiKey();
+    const row = db.addApiKey(account.id, { name, keyHash: hash, keyPrefix: prefix }, MAX_KEYS);
+    if (!row) throw new HttpError(409, "too_many_keys", `An account has at most ${MAX_KEYS} API keys. Revoke one first.`, { max: MAX_KEYS });
+    log.info(`[keys] ${account.key_prefix} made ${prefix}`);
+    const res: NewKeyResponse = { api_key: key, key: keyView(row) };
+    return [201, res];
+  }
+
+  function revokeKey(req: IncomingMessage, id: number): Reply {
+    const { account } = owner(req);
+    if (!db.revokeApiKey(account.id, id)) throw new HttpError(404, "unknown_key", "This account has no such key");
+    log.info(`[keys] ${account.key_prefix} revoked key ${id}`);
+    return [200, { revoked: id }];
+  }
+
+  /** The last N days, each day in the list, also a day with no calls. */
+  function usage(req: IncomingMessage, url: URL): Reply {
+    const { account } = owner(req);
+    const n = Math.min(MAX_USAGE_DAYS, Math.max(1, Number.parseInt(url.searchParams.get("days") ?? "30", 10) || 30));
+    const days = Array.from({ length: n }, (_, i) => new Date(now() - (n - 1 - i) * 86_400_000).toISOString().slice(0, 10));
+    const byDay = new Map(db.usageOf(account.id, days[0]!).map((d) => [d.day, d]));
+    const filled = days.map((day): UsageDay => byDay.get(day) ?? { day, requests: 0, checks: 0, send: 0, hold: 0, kill: 0, credits: 0 });
+    const sum = (k: Exclude<keyof UsageDay, "day">): number => filled.reduce((t, d) => t + d[k], 0);
+    const res: UsageResponse = { days: filled, total: { requests: sum("requests"), checks: sum("checks"), send: sum("send"), hold: sum("hold"), kill: sum("kill"), credits: sum("credits") } };
+    return [200, res];
+  }
+
+  function creditsHistory(req: IncomingMessage): Reply {
+    const res: CreditsHistoryResponse = { events: db.creditEvents(owner(req).account.id) };
+    return [200, res];
+  }
+
+  const status = (): Reply => [200, statusView(db, now()), { "cache-control": "public, max-age=60" }];
 
   async function subscribe(req: IncomingMessage): Promise<Reply> {
     publicLimit(req, "subscribe");
@@ -463,6 +632,7 @@ export function createApp({ db, verifier, notifier, config, fetchImpl = fetch, l
           "POST /v1/verify": '{"emails": [...]} (max 100) -> {results, summary, credits_used, credits_left}. Bearer key. 1 credit per address.',
           "GET /v1/balance": "-> {email, credits, checks_total}. Bearer key.",
           "POST /v1/credits/checkout": '{"packs": 1} -> {url}. Bearer key. Pay at the URL; credits land on confirmation.',
+          "GET /status": "-> {state, checks}. The hourly health check, 90 days. No auth.",
           "GET /v1/buy/{token}": "The key's own payment link (checkout_url in a 402, buy_url in balance). Redirects to Stripe Checkout; it never expires.",
         },
         verdict: { action: ["send", "hold", "kill"], verdict: ["OK", "WEAK", "DEAD"], checks: ["syntax", "mx", "provider", "smtp", "catch_all"] },
@@ -475,6 +645,7 @@ export function createApp({ db, verifier, notifier, config, fetchImpl = fetch, l
     "GET /": index,
     "GET /v1": index,
     "GET /v1/health": health,
+    "GET /status": status,
     "POST /v1/signup": signup,
     "POST /v1/verify": verify,
     "GET /v1/balance": balance,
@@ -482,6 +653,13 @@ export function createApp({ db, verifier, notifier, config, fetchImpl = fetch, l
     "POST /v1/stripe/webhook": stripeWebhook,
     "POST /v1/subscribe": subscribe,
     "POST /v1/feedback": feedback,
+    "POST /v1/login": login,
+    "POST /v1/login/confirm": confirmLogin,
+    "POST /v1/logout": logout,
+    "GET /v1/account": getAccount,
+    "GET /v1/keys": listKeys,
+    "POST /v1/keys": createKey,
+    "GET /v1/credits/history": creditsHistory,
   };
 
   // ------------------------------------------------------------ dispatcher
@@ -492,7 +670,7 @@ export function createApp({ db, verifier, notifier, config, fetchImpl = fetch, l
     const url = new URL(req.url ?? "/", "http://x");
     const path = url.pathname.replace(/\/+$/, "") || "/";
     res.setHeader("access-control-allow-origin", "*");
-    res.setHeader("access-control-allow-methods", "GET, POST, OPTIONS");
+    res.setHeader("access-control-allow-methods", "GET, POST, DELETE, OPTIONS");
     res.setHeader("access-control-allow-headers", "authorization, content-type, x-api-key");
     res.setHeader("access-control-max-age", "86400");
     if (method === "OPTIONS") {
@@ -504,9 +682,12 @@ export function createApp({ db, verifier, notifier, config, fetchImpl = fetch, l
     try {
       const route = routes[`${method} ${path}`];
       const buyPath = method === "GET" ? path.match(/^\/v1\/buy\/([^/]+)$/)?.[1] : undefined;
+      const keyPath = method === "DELETE" ? path.match(/^\/v1\/keys\/(\d{1,15})$/)?.[1] : undefined;
       let extra: Record<string, string> | undefined;
       if (route) [status, body, extra] = await route(req);
       else if (buyPath) [status, body, extra] = await buy(req, buyPath, url);
+      else if (keyPath) [status, body, extra] = revokeKey(req, Number(keyPath));
+      else if (method === "GET" && path === "/v1/usage") [status, body, extra] = usage(req, url);
       else throw new HttpError(404, "not_found", `No route ${method} ${path}. GET / lists the endpoints.`);
       for (const [name, value] of Object.entries(extra ?? {})) res.setHeader(name, value);
     } catch (err) {

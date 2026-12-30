@@ -21,10 +21,10 @@ test("db: createKey stores the row, records the signup credit event and enforces
     assert.equal(row.last_used_at, null);
     assert.match(row.created_at, /^\d{4}-\d{2}-\d{2}T/);
     assert.deepEqual(db.keyById(1), row);
-    assert.deepEqual(db.keyByHash("hash1"), row);
+    assert.deepEqual(db.accountByApiKey("hash1")?.account, row);
     assert.deepEqual(db.keyByEmail("k1@good.test"), row);
     assert.equal(db.keyById(2), null);
-    assert.equal(db.keyByHash("nope"), null);
+    assert.equal(db.accountByApiKey("nope"), null);
     assert.equal(db.keyByEmail("nope"), null);
     assert.throws(() => db.createKey({ ...newKey(2), email: "k1@good.test" }), /UNIQUE/);
     assert.throws(() => db.createKey({ ...newKey(2), keyHash: "hash1" }), /UNIQUE/);

@@ -34,6 +34,7 @@ const app = createApp({
     signupsPerDayPerIp: Number(env.SIGNUPS_PER_DAY_PER_IP || 3),
     siteUrl: env.SITE_URL || "https://mxprobe.dev",
     apiUrl: env.API_URL || "https://api.mxprobe.dev",
+    sessionDays: Number(env.SESSION_DAYS || 30),
     trustProxy: env.TRUST_PROXY === "1",
     stripeSecretKey: env.STRIPE_SECRET_KEY || null,
     stripePriceId: env.STRIPE_PRICE_ID || null,

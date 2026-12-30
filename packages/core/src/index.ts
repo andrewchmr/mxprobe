@@ -28,4 +28,22 @@ export { probeMailbox, PORT_BLOCKED, type ProbeOptions, type ProbeResult, type P
 export { ACTIONS, VERDICTS, createVerifier, summarize, verify, verifyBatch, type Verifier, type VerifierState } from "./verifier.ts";
 export { errorMessage } from "./util.ts";
 export type { Action, Checks, MxRecord, Resolver, SmtpCheck, Summary, Verdict, VerifyResult } from "./types.ts";
-export type { ApiErrorBody, BalanceResponse, CheckoutResponse, SignupResponse, VerifyResponse } from "./api.ts";
+export type {
+  AccountResponse,
+  ApiErrorBody,
+  ApiKeyView,
+  BalanceResponse,
+  CheckoutResponse,
+  CreditsHistoryResponse,
+  KeysResponse,
+  LoginResponse,
+  NewKeyResponse,
+  SessionResponse,
+  SignupResponse,
+  StatusCheckView,
+  StatusResponse,
+  StatusState,
+  UsageCounts,
+  UsageResponse,
+  VerifyResponse,
+} from "./api.ts";

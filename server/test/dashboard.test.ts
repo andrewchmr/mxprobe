@@ -1,0 +1,267 @@
+// The routes behind the dashboard: sign-in by code, sessions, API keys, usage,
+// credit history and the public status.
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { DatabaseSync } from "node:sqlite";
+import { mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { openDb } from "../src/db.ts";
+import { buyToken, MAX_KEYS } from "../src/app.ts";
+import { signPayload } from "../src/stripe.ts";
+import { STATUS_STALE_MS } from "../src/status.ts";
+import { boot, canned, fakeVerifier, type Booted } from "./helpers.ts";
+
+const codeIn = (t: Booted): string => t.notifier.sent.emails.at(-1)?.text.match(/^ {2}(\d{6})$/m)?.[1] ?? "";
+
+async function signIn(t: Booted, email = "ops@good.test"): Promise<Record<string, string>> {
+  assert.equal((await t.api("POST", "/v1/login", { email })).status, 200);
+  const r = await t.api("POST", "/v1/login/confirm", { email, code: codeIn(t) });
+  assert.equal(r.status, 201, JSON.stringify(r.body));
+  assert.match(r.body.session_token, /^mxs_[0-9a-f]{48}$/);
+  return t.bearer(r.body.session_token);
+}
+
+test("login: a mailed code gives a session once; sign-out ends it", async () => {
+  const t = await boot();
+  try {
+    const { headers: keyHeaders } = await t.signup();
+    const session = await signIn(t);
+    const code = codeIn(t);
+    const a = await t.api("GET", "/v1/account", undefined, session);
+    assert.equal(a.status, 200);
+    assert.equal(a.body.email, "ops@good.test");
+    assert.equal(a.body.credits, 100);
+    assert.equal(a.body.has_purchased, false);
+    assert.equal((await t.api("POST", "/v1/login/confirm", { email: "ops@good.test", code })).body.error, "invalid_login_code", "a code works once");
+    assert.equal((await t.api("GET", "/v1/balance", undefined, session)).status, 200, "a session can do what a key can");
+    assert.equal((await t.api("GET", "/v1/account", undefined, keyHeaders)).body.error, "sign_in_required", "an API key is not a sign-in");
+    assert.equal((await t.api("POST", "/v1/logout", {}, session)).status, 200);
+    assert.equal((await t.api("GET", "/v1/account", undefined, session)).body.error, "invalid_session");
+  } finally {
+    await t.close();
+  }
+});
+
+test("login: the answer does not tell if the account exists, and one mail goes out in a minute", async () => {
+  let clock = Date.now();
+  const t = await boot({}, { now: () => clock });
+  try {
+    await t.signup();
+    const before = t.notifier.sent.emails.length;
+    const known = await t.api("POST", "/v1/login", { email: "ops@good.test" });
+    const unknown = await t.api("POST", "/v1/login", { email: "who@good.test" });
+    assert.equal(known.status, unknown.status);
+    assert.equal(known.body.message.replace("ops@", "who@"), unknown.body.message);
+    await t.api("POST", "/v1/login", { email: "ops@good.test" });
+    assert.equal(t.notifier.sent.emails.length, before + 1);
+    clock += 61_000;
+    await t.api("POST", "/v1/login", { email: "OPS@good.test" });
+    assert.equal(t.notifier.sent.emails.length, before + 2);
+  } finally {
+    await t.close();
+  }
+});
+
+test("login: five wrong attempts or ten minutes end a code", async () => {
+  let clock = Date.now();
+  const t = await boot({}, { now: () => clock });
+  try {
+    await t.signup();
+    await t.api("POST", "/v1/login", { email: "ops@good.test" });
+    const good = codeIn(t);
+    const bad = good === "000000" ? "000001" : "000000";
+    for (let i = 0; i < 5; i++) assert.equal((await t.api("POST", "/v1/login/confirm", { email: "ops@good.test", code: bad })).status, 400);
+    assert.equal((await t.api("POST", "/v1/login/confirm", { email: "ops@good.test", code: good })).status, 400, "the good code is dead too");
+    clock += 61_000;
+    await t.api("POST", "/v1/login", { email: "ops@good.test" });
+    const late = codeIn(t);
+    clock += 11 * 60_000;
+    assert.equal((await t.api("POST", "/v1/login/confirm", { email: "ops@good.test", code: late })).status, 400);
+    for (const code of [undefined, 123456, "12345", "abcdef"]) assert.equal((await t.api("POST", "/v1/login/confirm", { email: "ops@good.test", code })).body.error, "invalid_login_code");
+  } finally {
+    await t.close();
+  }
+});
+
+test("a session ends after sessionDays, and a revoked account cannot use or get one", async () => {
+  let clock = Date.now();
+  const t = await boot({ sessionDays: 2 }, { now: () => clock });
+  try {
+    await t.signup();
+    const old = await signIn(t);
+    clock += 2 * 86_400_000 + 1000;
+    assert.equal((await t.api("GET", "/v1/account", undefined, old)).body.error, "invalid_session");
+    const session = await signIn(t);
+    t.db.setRevoked("ops@good.test", true);
+    assert.equal((await t.api("GET", "/v1/account", undefined, session)).status, 403);
+    const mails = t.notifier.sent.emails.length;
+    clock += 61_000;
+    assert.equal((await t.api("POST", "/v1/login", { email: "ops@good.test" })).status, 200);
+    assert.equal(t.notifier.sent.emails.length, mails);
+  } finally {
+    await t.close();
+  }
+});
+
+test("signup gives a session only when the body asks for it", async () => {
+  const t = await boot();
+  try {
+    assert.equal((await t.api("POST", "/v1/signup", { email: "a@good.test" })).body.session_token, undefined);
+    const r = await t.api("POST", "/v1/signup", { email: "b@good.test", session: true });
+    assert.equal((await t.api("GET", "/v1/account", undefined, t.bearer(r.body.session_token))).body.email, "b@good.test");
+  } finally {
+    await t.close();
+  }
+});
+
+test("keys: create, list, use, revoke; the payment link of the account stays the same", async () => {
+  const t = await boot();
+  try {
+    const first = await t.signup();
+    const session = await signIn(t);
+    const row = t.db.keyById(first.id)!;
+    const link = `/v1/buy/${buyToken(row)}`;
+    const made = await t.api("POST", "/v1/keys", { name: "  CI   server " }, session);
+    assert.equal(made.status, 201);
+    assert.equal(made.body.key.name, "CI server");
+    assert.equal(made.body.key.last_used_at, null);
+    const second = t.bearer(made.body.api_key);
+    const v = await t.api("POST", "/v1/verify", { email: "x@good.test" }, second);
+    assert.equal(v.body.credits_left, 99, "every key uses the one balance");
+    const list = await t.api("GET", "/v1/keys", undefined, session);
+    assert.deepEqual(list.body.keys.map((k: { name: string }) => k.name).sort(), ["CI server", "Default"]);
+    assert.ok(!JSON.stringify(list.body).includes(made.body.api_key));
+    assert.ok(list.body.keys.find((k: { name: string }) => k.name === "CI server").last_used_at);
+
+    const defaultId = list.body.keys.find((k: { name: string }) => k.name === "Default").id;
+    assert.equal((await t.api("DELETE", `/v1/keys/${defaultId}`, undefined, second)).body.error, "sign_in_required");
+    assert.equal((await t.api("DELETE", `/v1/keys/${defaultId}`, undefined, session)).status, 200);
+    assert.equal((await t.api("DELETE", `/v1/keys/${defaultId}`, undefined, session)).status, 404);
+    assert.equal((await t.api("GET", "/v1/balance", undefined, first.headers)).body.error, "key_revoked");
+    assert.equal((await t.api("GET", "/v1/balance", undefined, second)).status, 200);
+    const res = await fetch(t.base + link, { redirect: "manual" });
+    assert.equal(res.status, 303);
+    assert.equal((await t.api("POST", "/v1/keys", {}, second)).status, 403, "a key cannot make a key");
+  } finally {
+    await t.close();
+  }
+});
+
+test("keys: an account sees only its own keys and has at most MAX_KEYS", async () => {
+  const t = await boot();
+  try {
+    await t.signup("a@good.test");
+    await t.signup("b@good.test");
+    const a = await signIn(t, "a@good.test");
+    const b = await signIn(t, "b@good.test");
+    const bKey = (await t.api("GET", "/v1/keys", undefined, b)).body.keys[0].id;
+    assert.equal((await t.api("DELETE", `/v1/keys/${bKey}`, undefined, a)).status, 404);
+    for (let i = 1; i < MAX_KEYS; i++) assert.equal((await t.api("POST", "/v1/keys", { name: `k${i}` }, a)).status, 201);
+    const over = await t.api("POST", "/v1/keys", { name: "one more" }, a);
+    assert.equal(over.status, 409);
+    assert.equal(over.body.error, "too_many_keys");
+  } finally {
+    await t.close();
+  }
+});
+
+test("usage: counts per day for this account only, and every day is in the list", async () => {
+  const t = await boot({}, { verifier: fakeVerifier({ "dead@good.test": canned("dead@good.test", "DEAD"), "gone@good.test": canned("gone@good.test", "WEAK", { smtp: "unreachable" }) }) });
+  try {
+    const a = await t.signup("a@good.test");
+    await t.signup("b@good.test");
+    await t.api("POST", "/v1/verify", { emails: ["x@good.test", "dead@good.test", "gone@good.test"] }, a.headers);
+    await t.api("POST", "/v1/verify", { emails: ["y@good.test"] }, a.headers);
+    const r = await t.api("GET", "/v1/usage?days=7", undefined, await signIn(t, "a@good.test"));
+    assert.equal(r.body.days.length, 7);
+    assert.equal(r.body.days.at(-1).day, new Date().toISOString().slice(0, 10));
+    assert.deepEqual(r.body.total, { requests: 2, checks: 4, send: 2, hold: 1, kill: 1, credits: 3 });
+    const other = await t.api("GET", "/v1/usage?days=9999", undefined, await signIn(t, "b@good.test"));
+    assert.equal(other.body.days.length, 90);
+    assert.equal(other.body.total.requests, 0);
+  } finally {
+    await t.close();
+  }
+});
+
+test("credits history: purchases with the amount, refunds of a day as one event", async () => {
+  const t = await boot({}, { verifier: fakeVerifier({ "gone@good.test": canned("gone@good.test", "WEAK", { smtp: "unreachable" }) }) });
+  try {
+    const k = await t.signup();
+    for (let i = 0; i < 3; i++) await t.api("POST", "/v1/verify", { email: "gone@good.test" }, k.headers);
+    const event = JSON.stringify({ id: "evt_1", type: "checkout.session.completed", data: { object: { id: "cs_1", payment_status: "paid", amount_total: 1800, currency: "usd", metadata: { key_id: String(k.id), packs: "2" } } } });
+    const paid = await t.api("POST", "/v1/stripe/webhook", event, { "stripe-signature": signPayload(event, "whsec_test") });
+    assert.equal(paid.status, 200, JSON.stringify(paid.body));
+    const session = await signIn(t);
+    const { events } = (await t.api("GET", "/v1/credits/history", undefined, session)).body;
+    const of = (kind: string) => events.filter((e: { kind: string }) => e.kind === kind);
+    assert.equal(of("purchase").length, 1);
+    assert.equal(of("purchase")[0].delta, 20_000);
+    assert.equal(of("purchase")[0].amount_cents, 1800);
+    assert.equal(of("purchase")[0].currency, "usd");
+    assert.equal(of("refund").length, 1);
+    assert.equal(of("refund")[0].delta, 3);
+    assert.equal(of("signup")[0].delta, 100);
+    assert.equal((await t.api("GET", "/v1/account", undefined, session)).body.has_purchased, true);
+  } finally {
+    await t.close();
+  }
+});
+
+test("status: unknown without a run, then operational, degraded, outage, and unknown when it is old", async () => {
+  let clock = Date.now();
+  const t = await boot({}, { now: () => clock });
+  const run = (api: boolean, smtp: boolean) =>
+    t.db.recordStatus(new Date(clock).toISOString(), [
+      { name: "api", ok: api, detail: "a" },
+      { name: "smtp_probe", ok: smtp, detail: "s" },
+    ]);
+  const state = async () => (await t.api("GET", "/status")).body;
+  try {
+    assert.equal((await state()).state, "unknown");
+    run(true, true);
+    assert.equal((await state()).state, "operational");
+    run(true, false);
+    const s = await state();
+    assert.equal(s.state, "degraded");
+    assert.equal(s.days.length, 90);
+    assert.equal(s.checks[1].success_rate, 50);
+    assert.equal(s.checks[1].daily.at(-1), 50);
+    assert.equal(s.checks[1].daily[0], null);
+    run(false, false);
+    assert.equal((await state()).state, "outage");
+    run(true, true);
+    clock += STATUS_STALE_MS + 1000;
+    assert.deepEqual([(await state()).state, (await state()).stale], ["unknown", true]);
+  } finally {
+    await t.close();
+  }
+});
+
+test("db: a file from before the api_keys table keeps its keys, also after a revoke and a restart", () => {
+  const dir = mkdtempSync(join(tmpdir(), "mxprobe-"));
+  const file = join(dir, "old.sqlite");
+  try {
+    const old = new DatabaseSync(file);
+    old.exec(`CREATE TABLE keys (id INTEGER PRIMARY KEY, key_hash TEXT NOT NULL UNIQUE, key_prefix TEXT NOT NULL, email TEXT NOT NULL UNIQUE, credits INTEGER NOT NULL DEFAULT 0,
+      checks_total INTEGER NOT NULL DEFAULT 0, revoked INTEGER NOT NULL DEFAULT 0, signup_ip TEXT, created_at TEXT NOT NULL, last_used_at TEXT);
+      CREATE TABLE credit_events (id INTEGER PRIMARY KEY, key_id INTEGER NOT NULL REFERENCES keys(id), delta INTEGER NOT NULL, kind TEXT NOT NULL, ref TEXT, created_at TEXT NOT NULL);
+      INSERT INTO keys (key_hash, key_prefix, email, credits, created_at) VALUES ('h1', 'mxp_1', 'a@good.test', 42, '2026-09-10T00:00:00.000Z');
+      INSERT INTO credit_events (key_id, delta, kind, created_at) VALUES (1, 100, 'signup', '2026-09-10T00:00:00.000Z');`);
+    old.close();
+    let db = openDb(file);
+    const found = db.accountByApiKey("h1");
+    assert.equal(found?.account.credits, 42);
+    assert.equal(found?.apiKey.created_at, "2026-09-10T00:00:00.000Z");
+    assert.equal(db.creditEvents(1)[0]?.amount_cents, null);
+    assert.equal(db.revokeApiKey(1, found!.apiKey.id), true);
+    db.close();
+    db = openDb(file);
+    assert.ok(db.accountByApiKey("h1")?.apiKey.revoked_at, "a restart does not bring a revoked key back");
+    assert.equal(db.apiKeysOf(1).length, 0);
+    db.close();
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});

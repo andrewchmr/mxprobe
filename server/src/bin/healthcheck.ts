@@ -5,9 +5,11 @@
 //      gmail.com mailbox is rejected with 550 5.1.1, and "rejected" proves
 //      the whole path (DNS, port 25, EHLO, MAIL FROM, RCPT TO) as well as
 //      "accepted" would. Anything else means the tier is degraded.
+// Each run goes to the database too: GET /status and the status page read it.
 import { errorMessage } from "mxprobe-core";
 import { createNotifier } from "../notify.ts";
 import { createProbeVerifier } from "../env.ts";
+import { openDb } from "../db.ts";
 
 const env = process.env;
 const notifier = createNotifier(env);
@@ -25,7 +27,19 @@ try {
 const v = createProbeVerifier(env);
 const r = await v.verify(address);
 const definite = r.checks.smtp === "accepted" || r.checks.smtp === "rejected";
+const apiOk = failures.length === 0;
 if (!definite) failures.push(`SMTP probe not definite: ${r.checks.smtp} (${r.reason})`);
+
+try {
+  const db = openDb(env.DB_PATH || "./data/mxprobe.sqlite");
+  db.recordStatus(new Date().toISOString(), [
+    { name: "api", ok: apiOk, detail: apiOk ? "The API answered" : "The API did not answer" },
+    { name: "smtp_probe", ok: definite, detail: definite ? "A mail server gave a definite answer" : "No definite answer from a mail server" },
+  ]);
+  db.close();
+} catch (err) {
+  failures.push(`status not saved: ${errorMessage(err)}`);
+}
 
 if (failures.length) {
   const text = `HEALTH FAIL\n${failures.join("\n")}`;
