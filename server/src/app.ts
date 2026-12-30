@@ -40,7 +40,13 @@ const OAUTH_CODE_MS = 5 * 60_000;
 /** The usage page shows this many days at most. */
 const MAX_USAGE_DAYS = 90;
 
-type Extra = Omit<ApiErrorBody, "error" | "message">;
+type Extra = Omit<ApiErrorBody, "error" | "message"> & {
+  /** The consent page only (oauthRequest): who asked, and where "return_to" goes. */
+  client_name?: string;
+  sent_to?: string;
+  sent_to_kind?: "site" | "computer" | "app";
+  return_to?: string;
+};
 
 export class HttpError extends Error {
   readonly status: number;
