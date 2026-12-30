@@ -89,7 +89,9 @@ CREATE TABLE IF NOT EXISTS api_keys (
   revoked_at TEXT,
   -- 1 for a key of a signup by API: nobody has proved the mailbox at that time,
   -- so the owner says in the dashboard to keep it or to revoke it.
-  unconfirmed INTEGER NOT NULL DEFAULT 0
+  unconfirmed INTEGER NOT NULL DEFAULT 0,
+  -- The app that holds this key, when the person connected one by OAuth.
+  oauth_client_id TEXT
 );
 CREATE INDEX IF NOT EXISTS api_keys_account ON api_keys(account_id);
 -- A sign-in that waits for its mailed code. The browser that asked holds the id
@@ -115,6 +117,33 @@ CREATE TABLE IF NOT EXISTS sessions (
   expires_at TEXT NOT NULL
 );
 CREATE INDEX IF NOT EXISTS sessions_account ON sessions(account_id);
+-- A sign-in with Google. The browser keeps the secret behind "challenge", so
+-- only the browser that started the sign-in can finish it.
+CREATE TABLE IF NOT EXISTS google_logins (
+  state_hash TEXT PRIMARY KEY,
+  challenge TEXT NOT NULL,
+  nonce TEXT NOT NULL,
+  -- Set when Google sends the person back: who it is, and the ticket for the website.
+  ticket_hash TEXT UNIQUE,
+  email TEXT,
+  created_at TEXT NOT NULL
+);
+-- The apps that registered themselves for the hosted MCP server. A row gives no access.
+CREATE TABLE IF NOT EXISTS oauth_clients (
+  client_id TEXT PRIMARY KEY,
+  name TEXT NOT NULL,
+  redirect_uris TEXT NOT NULL,
+  created_at TEXT NOT NULL,
+  approved_at TEXT
+);
+CREATE TABLE IF NOT EXISTS oauth_codes (
+  code_hash TEXT PRIMARY KEY,
+  client_id TEXT NOT NULL REFERENCES oauth_clients(client_id),
+  account_id INTEGER NOT NULL REFERENCES keys(id),
+  redirect_uri TEXT NOT NULL,
+  challenge TEXT NOT NULL,
+  created_at TEXT NOT NULL
+);
 -- Counts per account and day, for the usage page. No addresses.
 CREATE TABLE IF NOT EXISTS usage_daily (
   account_id INTEGER NOT NULL REFERENCES keys(id),
@@ -196,6 +225,27 @@ export interface LoginCodeRow {
   created_at: string;
 }
 
+export interface GoogleLoginRow {
+  challenge: string;
+  nonce: string;
+  email: string | null;
+  created_at: string;
+}
+
+export interface OauthClientRow {
+  client_id: string;
+  name: string;
+  redirect_uris: string[];
+}
+
+export interface OauthCodeRow {
+  client_id: string;
+  account_id: number;
+  redirect_uri: string;
+  challenge: string;
+  created_at: string;
+}
+
 export interface SessionRow {
   id: number;
   account_id: number;
@@ -258,7 +308,7 @@ export interface DailyStats {
 }
 
 /** Steps of the way to a payment, counted per day. */
-export type FunnelEvent = "signup" | "signup_no_free" | "verify_402" | "checkout" | "buy_link" | "low_notice";
+export type FunnelEvent = "signup" | "signup_no_free" | "verify_402" | "checkout" | "buy_link" | "low_notice" | "mcp_connect";
 
 export interface Stats {
   keys: number;
@@ -295,7 +345,27 @@ export interface Db {
   /** The API keys that work, the newest first. */
   apiKeysOf(accountId: number): ApiKeyRow[];
   /** Null when the account has `max` keys that work. */
-  addApiKey(accountId: number, key: { name: string; keyHash: string; keyPrefix: string }, max: number): ApiKeyRow | null;
+  addApiKey(accountId: number, key: { name: string; keyHash: string; keyPrefix: string; oauthClientId?: string }, max: number): ApiKeyRow | null;
+  /** The keys of the account without the one that this app holds: a new connection replaces that key. */
+  countKeysWithout(accountId: number, oauthClientId: string): number;
+  /** Revokes a key that an app got by OAuth. Another key stays as it is. */
+  revokeOauthKey(keyHash: string): boolean;
+  addGoogleLogin(row: { stateHash: string; challenge: string; nonce: string; atIso: string }): void;
+  googleLogin(stateHash: string): GoogleLoginRow | null;
+  deleteGoogleLogin(stateHash: string): boolean;
+  /** Atomic: false when the state came back before. */
+  finishGoogleLogin(stateHash: string, ticketHash: string, email: string, atIso: string): boolean;
+  /** Takes the row out, so a ticket works once. */
+  takeGoogleTicket(ticketHash: string): GoogleLoginRow | null;
+  pruneGoogleLogins(beforeIso: string): number;
+  addOauthClient(client: OauthClientRow, atIso: string): void;
+  oauthClient(clientId: string): OauthClientRow | null;
+  /** Delete the apps that nobody approved and that registered before the ISO timestamp. */
+  pruneOauthClients(beforeIso: string): number;
+  addOauthCode(row: OauthCodeRow & { code_hash: string }): void;
+  /** Takes the row out, so a code works once. */
+  takeOauthCode(codeHash: string): OauthCodeRow | null;
+  pruneOauthCodes(beforeIso: string): number;
   /** False when the account has no such key that works. */
   revokeApiKey(accountId: number, id: number): boolean;
   /** False when the account has no such key that works. */
@@ -361,6 +431,8 @@ export function openDb(path = ":memory:"): Db {
   const eventColumns = new Set(db.prepare("PRAGMA table_info(credit_events)").all().map((c) => String(c["name"])));
   if (!eventColumns.has("amount_cents")) db.exec("ALTER TABLE credit_events ADD COLUMN amount_cents INTEGER");
   if (!eventColumns.has("currency")) db.exec("ALTER TABLE credit_events ADD COLUMN currency TEXT");
+  const apiKeyColumns = new Set(db.prepare("PRAGMA table_info(api_keys)").all().map((c) => String(c["name"])));
+  if (!apiKeyColumns.has("oauth_client_id")) db.exec("ALTER TABLE api_keys ADD COLUMN oauth_client_id TEXT");
   db.exec("CREATE INDEX IF NOT EXISTS credit_events_key ON credit_events(key_id)");
   // Accounts from before the api_keys table: their one key moves in. A key that is there stays as it is.
   db.exec(`INSERT OR IGNORE INTO api_keys (account_id, key_hash, key_prefix, name, created_at, last_used_at, unconfirmed)
@@ -372,7 +444,23 @@ export function openDb(path = ":memory:"): Db {
     apiKeyByHash: db.prepare("SELECT id, account_id, key_prefix, name, created_at, last_used_at, revoked_at, unconfirmed FROM api_keys WHERE key_hash = ?"),
     apiKeyById: db.prepare("SELECT id, account_id, key_prefix, name, created_at, last_used_at, revoked_at, unconfirmed FROM api_keys WHERE id = ?"),
     apiKeysOf: db.prepare("SELECT id, account_id, key_prefix, name, created_at, last_used_at, revoked_at, unconfirmed FROM api_keys WHERE account_id = ? AND revoked_at IS NULL ORDER BY created_at DESC, id DESC"),
-    insertApiKey: db.prepare("INSERT INTO api_keys (account_id, key_hash, key_prefix, name, unconfirmed) VALUES (?, ?, ?, ?, ?)"),
+    insertApiKey: db.prepare("INSERT INTO api_keys (account_id, key_hash, key_prefix, name, unconfirmed, oauth_client_id) VALUES (?, ?, ?, ?, ?, ?)"),
+    countKeysWithout: db.prepare("SELECT COUNT(*) AS n FROM api_keys WHERE account_id = ? AND revoked_at IS NULL AND oauth_client_id IS NOT ?"),
+    revokeKeyOfApp: db.prepare(`UPDATE api_keys SET revoked_at = ${NOW} WHERE account_id = ? AND oauth_client_id = ? AND revoked_at IS NULL`),
+    revokeOauthKey: db.prepare(`UPDATE api_keys SET revoked_at = ${NOW} WHERE key_hash = ? AND oauth_client_id IS NOT NULL AND revoked_at IS NULL`),
+    addGoogleLogin: db.prepare("INSERT INTO google_logins (state_hash, challenge, nonce, created_at) VALUES (?, ?, ?, ?)"),
+    googleLogin: db.prepare("SELECT challenge, nonce, email, created_at FROM google_logins WHERE state_hash = ? AND ticket_hash IS NULL"),
+    deleteGoogleLogin: db.prepare("DELETE FROM google_logins WHERE state_hash = ? AND ticket_hash IS NULL"),
+    finishGoogleLogin: db.prepare("UPDATE google_logins SET ticket_hash = ?, email = ?, created_at = ? WHERE state_hash = ? AND ticket_hash IS NULL"),
+    takeGoogleTicket: db.prepare("DELETE FROM google_logins WHERE ticket_hash = ? RETURNING challenge, nonce, email, created_at"),
+    pruneGoogleLogins: db.prepare("DELETE FROM google_logins WHERE created_at < ?"),
+    addOauthClient: db.prepare("INSERT INTO oauth_clients (client_id, name, redirect_uris, created_at) VALUES (?, ?, ?, ?)"),
+    oauthClient: db.prepare("SELECT client_id, name, redirect_uris FROM oauth_clients WHERE client_id = ?"),
+    approveOauthClient: db.prepare("UPDATE oauth_clients SET approved_at = ? WHERE client_id = ?"),
+    pruneOauthClients: db.prepare("DELETE FROM oauth_clients WHERE approved_at IS NULL AND created_at < ?"),
+    addOauthCode: db.prepare("INSERT INTO oauth_codes (code_hash, client_id, account_id, redirect_uri, challenge, created_at) VALUES (?, ?, ?, ?, ?, ?)"),
+    takeOauthCode: db.prepare("DELETE FROM oauth_codes WHERE code_hash = ? RETURNING client_id, account_id, redirect_uri, challenge, created_at"),
+    pruneOauthCodes: db.prepare("DELETE FROM oauth_codes WHERE created_at < ?"),
     confirmApiKey: db.prepare("UPDATE api_keys SET unconfirmed = 0 WHERE id = ? AND account_id = ? AND revoked_at IS NULL"),
     revokeApiKey: db.prepare(`UPDATE api_keys SET revoked_at = ${NOW} WHERE id = ? AND account_id = ? AND revoked_at IS NULL`),
     touchApiKey: db.prepare(`UPDATE api_keys SET last_used_at = ${NOW} WHERE id = ?`),
@@ -447,7 +535,7 @@ export function openDb(path = ":memory:"): Db {
     createKey({ email, keyHash, keyPrefix, credits, ip }) {
       return transaction("BEGIN IMMEDIATE", () => {
         const { lastInsertRowid } = q.insertKey.run(keyHash, keyPrefix, email, credits, ip ?? null);
-        if (keyPrefix !== NO_FIRST_KEY) q.insertApiKey.run(lastInsertRowid, keyHash, keyPrefix, SIGNUP_KEY_NAME, 1);
+        if (keyPrefix !== NO_FIRST_KEY) q.insertApiKey.run(lastInsertRowid, keyHash, keyPrefix, SIGNUP_KEY_NAME, 1, null);
         q.creditEvent.run(lastInsertRowid, credits, "signup", null, null, null);
         return keyRow(lastInsertRowid);
       });
@@ -476,16 +564,41 @@ export function openDb(path = ":memory:"): Db {
     creditEvents: (accountId, limit = 100) => plainAll<CreditEventRow>(q.creditEvents.all(accountId, limit)),
 
     apiKeysOf: (accountId) => plainAll<ApiKeyRow>(q.apiKeysOf.all(accountId)),
-    addApiKey(accountId, { name, keyHash, keyPrefix }, max) {
+    addApiKey(accountId, { name, keyHash, keyPrefix, oauthClientId }, max) {
       return transaction("BEGIN IMMEDIATE", () => {
+        if (oauthClientId) q.revokeKeyOfApp.run(accountId, oauthClientId);
         if (q.apiKeysOf.all(accountId).length >= max) return null;
-        const { lastInsertRowid } = q.insertApiKey.run(accountId, keyHash, keyPrefix, name, 0);
+        const { lastInsertRowid } = q.insertApiKey.run(accountId, keyHash, keyPrefix, name, 0, oauthClientId ?? null);
         return plain<ApiKeyRow>(q.apiKeyById.get(lastInsertRowid));
       });
     },
     confirmApiKey: (accountId, id) => Number(q.confirmApiKey.run(id, accountId).changes) === 1,
     revokeApiKey: (accountId, id) => Number(q.revokeApiKey.run(id, accountId).changes) === 1,
     touchApiKey: (id) => void q.touchApiKey.run(id),
+    countKeysWithout: (accountId, oauthClientId) => count(q.countKeysWithout.get(accountId, oauthClientId)),
+    revokeOauthKey: (keyHash) => Number(q.revokeOauthKey.run(keyHash).changes) === 1,
+
+    addGoogleLogin: ({ stateHash, challenge, nonce, atIso }) => void q.addGoogleLogin.run(stateHash, challenge, nonce, atIso),
+    googleLogin: (stateHash) => plain<GoogleLoginRow>(q.googleLogin.get(stateHash)),
+    deleteGoogleLogin: (stateHash) => Number(q.deleteGoogleLogin.run(stateHash).changes) === 1,
+    finishGoogleLogin: (stateHash, ticketHash, email, atIso) => Number(q.finishGoogleLogin.run(ticketHash, email, atIso, stateHash).changes) === 1,
+    takeGoogleTicket: (ticketHash) => plain<GoogleLoginRow>(q.takeGoogleTicket.get(ticketHash)),
+    pruneGoogleLogins: (beforeIso) => Number(q.pruneGoogleLogins.run(beforeIso).changes),
+
+    addOauthClient: (c, atIso) => void q.addOauthClient.run(c.client_id, c.name, JSON.stringify(c.redirect_uris), atIso),
+    oauthClient(clientId) {
+      const row = plain<Omit<OauthClientRow, "redirect_uris"> & { redirect_uris: string }>(q.oauthClient.get(clientId));
+      return row ? { ...row, redirect_uris: JSON.parse(row.redirect_uris) as string[] } : null;
+    },
+    pruneOauthClients: (beforeIso) => Number(q.pruneOauthClients.run(beforeIso).changes),
+    addOauthCode(row) {
+      transaction("BEGIN IMMEDIATE", () => {
+        q.addOauthCode.run(row.code_hash, row.client_id, row.account_id, row.redirect_uri, row.challenge, row.created_at);
+        q.approveOauthClient.run(row.created_at, row.client_id);
+      });
+    },
+    takeOauthCode: (codeHash) => plain<OauthCodeRow>(q.takeOauthCode.get(codeHash)),
+    pruneOauthCodes: (beforeIso) => Number(q.pruneOauthCodes.run(beforeIso).changes),
 
     addLoginCode: ({ idHash, email, ip, codeHash, atIso }) => void q.addLoginCode.run(idHash, email, ip, codeHash, atIso),
     loginCode: (idHash) => plain<LoginCodeRow>(q.loginCode.get(idHash)),

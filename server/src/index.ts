@@ -39,13 +39,14 @@ const app = createApp({
     stripeSecretKey: env.STRIPE_SECRET_KEY || null,
     stripePriceId: env.STRIPE_PRICE_ID || null,
     stripeWebhookSecret: env.STRIPE_WEBHOOK_SECRET || null,
+    google: env.GOOGLE_CLIENT_ID && env.GOOGLE_CLIENT_SECRET ? { clientId: env.GOOGLE_CLIENT_ID, clientSecret: env.GOOGLE_CLIENT_SECRET } : null,
   },
 });
 
 const server = http.createServer(app);
 server.keepAliveTimeout = 65_000;
 server.listen(PORT, HOST, () => {
-  console.info(`mxprobe-server ${VERSION} on http://${HOST}:${PORT} db=${DB_PATH} telegram=${notifier.configured.telegram} email=${notifier.configured.email} sequenzy=${notifier.configured.templates} stripe=${!!(env.STRIPE_SECRET_KEY && env.STRIPE_PRICE_ID)}`);
+  console.info(`mxprobe-server ${VERSION} on http://${HOST}:${PORT} db=${DB_PATH} telegram=${notifier.configured.telegram} email=${notifier.configured.email} sequenzy=${notifier.configured.templates} stripe=${!!(env.STRIPE_SECRET_KEY && env.STRIPE_PRICE_ID)} google=${!!(env.GOOGLE_CLIENT_ID && env.GOOGLE_CLIENT_SECRET)}`);
 });
 
 // The privacy line on the site says 24 hours. Keep it true.

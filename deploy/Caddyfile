@@ -63,6 +63,12 @@ api.mxprobe.dev {
 			request>headers>X-Api-Key delete
 			request>headers>Cookie delete
 			request>headers>Stripe-Signature delete
+			# One-time codes of a sign-in.
+			resp_headers>Location delete
+			request>uri query {
+				delete code
+				delete state
+			}
 		}
 	}
 }

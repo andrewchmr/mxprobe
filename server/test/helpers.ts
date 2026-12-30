@@ -106,6 +106,8 @@ export interface Booted {
 }
 
 export interface BootDeps extends Partial<Pick<AppDeps, "verifier" | "now">> {
+  /** For Google: takes the place of the fake Stripe. */
+  fetchImpl?: FetchLike;
   /** What the fake Stripe answers; default a created session. */
   stripeReply?: FetchResponseLike;
 }
@@ -118,7 +120,7 @@ export async function boot(config: Partial<AppConfig> = {}, deps: BootDeps = {})
     db,
     verifier: deps.verifier ?? fakeVerifier(),
     notifier,
-    fetchImpl: stripe.fetchImpl,
+    fetchImpl: deps.fetchImpl ?? stripe.fetchImpl,
     log: quiet,
     now: deps.now,
     // Every test signs up from 127.0.0.1 on good.test: the free-credit rules are off unless a test turns them on.

@@ -12,7 +12,10 @@ import { isFreeMailDomain } from "./freemail.ts";
 import { createCheckoutSession, verifyStripeSignature } from "./stripe.ts";
 import { loginEmail, signupEmail, purchaseEmail, type Notifier } from "./notify.ts";
 import { statusView } from "./status.ts";
-import { NO_FIRST_KEY, type ApiKeyRow, type Db, type KeyRow, type UsageDay } from "./db.ts";
+import { googleAuthUrl, googleIdentity, type GoogleConfig } from "./google.ts";
+import { buildMcpServer, handleMcp } from "./mcp.ts";
+import { clientMetadata, isChallenge, MCP_PATH, redirectAllowed, redirectWith, RESOURCE_METADATA_PATH, resourceMetadata, s256, SERVER_METADATA_PATH, serverMetadata } from "./oauth.ts";
+import { NO_FIRST_KEY, type ApiKeyRow, type Db, type KeyRow, type OauthClientRow, type UsageDay } from "./db.ts";
 import type { FetchLike, Logger } from "./types.ts";
 
 /** The server version, read from package.json so a bump is one edit there. */
@@ -29,6 +32,11 @@ const LOGIN_MAIL_GAP_MS = 60_000;
 /** Codes an hour for one address: from one IP address, and from all together. */
 const LOGIN_MAILS_PER_IP = 5;
 const LOGIN_MAILS = 30;
+/** From the click on the Google button to the return from Google. */
+const GOOGLE_MINUTES = 10;
+/** The website uses the ticket at once. */
+const GOOGLE_TICKET_MS = 2 * 60_000;
+const OAUTH_CODE_MS = 5 * 60_000;
 /** The usage page shows this many days at most. */
 const MAX_USAGE_DAYS = 90;
 
@@ -104,6 +112,8 @@ export interface AppConfig {
   stripeSecretKey: string | null;
   stripePriceId: string | null;
   stripeWebhookSecret: string | null;
+  /** Null: the website shows no Google button. */
+  google: GoogleConfig | null;
   /** For tests: the resolver the signup deliverability check uses. */
   resolver?: Resolver;
 }
@@ -161,6 +171,7 @@ export function createApp({ db, verifier, notifier, config, fetchImpl = fetch, l
     stripeSecretKey: null,
     stripePriceId: null,
     stripeWebhookSecret: null,
+    google: null,
     ...config,
   };
   const checkBuckets = createBuckets({ capacity: cfg.checksBurst, refillPerSec: cfg.checksPerMinute / 60, now });
@@ -168,6 +179,8 @@ export function createApp({ db, verifier, notifier, config, fetchImpl = fetch, l
   // Sign-in has its own buckets: a person who mistypes a code must not run out of signups.
   const loginBuckets = createBuckets({ capacity: 20, refillPerSec: 20 / 3600, now });
   const confirmBuckets = createBuckets({ capacity: 15, refillPerSec: 15 / 3600, now });
+  // An app that runs on a server registers for all its users from few addresses, so this one is wide.
+  const registerBuckets = createBuckets({ capacity: 60, refillPerSec: 60 / 3600, now });
   const startedAt = now();
   const iso = (): string => new Date(now()).toISOString();
   const paymentsConfigured = !!(cfg.stripeSecretKey && cfg.stripePriceId);
@@ -374,7 +387,10 @@ export function createApp({ db, verifier, notifier, config, fetchImpl = fetch, l
 
   async function verify(req: IncomingMessage): Promise<Reply> {
     const keyRow = authenticate(req);
-    const body = await readJson(req);
+    return [200, await verifyFor(keyRow, await readJson(req))];
+  }
+
+  async function verifyFor(keyRow: KeyRow, body: JsonObject): Promise<VerifyResponse> {
     const raw: unknown[] | null = Array.isArray(body["emails"]) ? body["emails"] : typeof body["email"] === "string" ? [body["email"]] : null;
     if (!raw || raw.length === 0) throw new HttpError(400, "no_emails", 'Send {"emails": ["a@b.com", ...]} or {"email": "a@b.com"}');
     if (raw.length > MAX_EMAILS) throw new HttpError(400, "too_many_emails", `At most ${MAX_EMAILS} addresses per call`, { max: MAX_EMAILS });
@@ -410,15 +426,11 @@ export function createApp({ db, verifier, notifier, config, fetchImpl = fetch, l
     const summary = summarize(results);
     db.countUsage(keyRow.id, iso().slice(0, 10), { requests: 1, checks: results.length, send: summary.send, hold: summary.hold, kill: summary.kill, credits: billable - refund });
     log.info(`[verify] ${keyRow.key_prefix} n=${results.length} send=${summary.send} hold=${summary.hold} kill=${summary.kill} ms=${ms} refund=${refund}`);
-    const res: VerifyResponse = { results, summary, credits_used: billable - refund, credits_left: after.credits };
-    return [200, res];
+    return { results, summary, credits_used: billable - refund, credits_left: after.credits };
   }
 
-  function balance(req: IncomingMessage): Reply {
-    const k = authenticate(req);
-    const res: BalanceResponse = { email: k.email, credits: k.credits, checks_total: k.checks_total, created_at: k.created_at, buy_url: buyUrl(k) };
-    return [200, res];
-  }
+  const balanceOf = (k: KeyRow): BalanceResponse => ({ email: k.email, credits: k.credits, checks_total: k.checks_total, created_at: k.created_at, buy_url: buyUrl(k) });
+  const balance = (req: IncomingMessage): Reply => [200, balanceOf(authenticate(req))];
 
   /**
    * Anyone can sign up by API with the address of another person, and the owner must not pay for
@@ -429,15 +441,17 @@ export function createApp({ db, verifier, notifier, config, fetchImpl = fetch, l
   const ownerMustDecide = (account: KeyRow): boolean => account.owner_at !== null && db.apiKeysOf(account.id).some((key) => key.unconfirmed);
 
   async function checkout(req: IncomingMessage): Promise<Reply> {
-    const { account: k } = credential(req);
+    const { account } = credential(req);
+    return [200, await checkoutFor(account, async () => packsOf((await readJson(req))["packs"]))];
+  }
+
+  async function checkoutFor(k: KeyRow, readPacks: () => number | Promise<number>): Promise<CheckoutResponse> {
     if (ownerMustDecide(k)) {
       throw new HttpError(409, "unconfirmed_key", `An API key was made for this address before the first sign-in. Keep it or revoke it first: ${cfg.siteUrl}/dashboard/keys.`);
     }
-    const body = await readJson(req);
-    const packs = packsOf(body["packs"]);
+    const packs = await readPacks();
     const session = await startCheckout(k, packs);
-    const res: CheckoutResponse = { url: session.url, credits: session.credits, amount_usd: packs * cfg.packUsd, packs, session_id: session.id, message: "Open the URL to pay. Credits land on the key when Stripe confirms the payment." };
-    return [200, res];
+    return { url: session.url, credits: session.credits, amount_usd: packs * cfg.packUsd, packs, session_id: session.id, message: "Open the URL to pay. Credits land on the key when Stripe confirms the payment." };
   }
 
   /** GET /v1/buy/<token>[?packs=N]: the key's payment link, a redirect to a fresh Stripe Checkout. */
@@ -552,13 +566,77 @@ export function createApp({ db, verifier, notifier, config, fetchImpl = fetch, l
     if (!db.countLoginAttempt(idHash, LOGIN_CODE_ATTEMPTS)) throw refused();
     if (!timingSafeEqual(Buffer.from(row.code_hash), Buffer.from(hashKey(`${loginId}:${code}`)))) throw refused();
 
-    const known = db.keyByEmail(row.email);
+    return [201, enter(row.email, ip, "code", () => {
+      if (!db.useLoginCode(idHash)) throw refused();
+    })];
+  }
+
+  /** The person has shown that the mailbox is theirs. The first time, that makes the account. */
+  function enter(email: string, ip: string, how: "code" | "google", spend: () => void = () => {}): SessionResponse {
+    const known = db.keyByEmail(email);
     if (known) requireActive(known);
     else signupLimit(ip);
-    if (!db.useLoginCode(idHash)) throw refused();
-    const account = known ?? newAccount(row.email, ip);
-    log.info(`[login] account ${account.id}${known ? "" : " new"}`);
-    return [201, newSession(account, ip, !known)];
+    spend();
+    const account = known ?? newAccount(email, ip);
+    log.info(`[login] account ${account.id} by ${how}${known ? "" : " new"}`);
+    return newSession(account, ip, !known);
+  }
+
+  const loginOptions = (): Reply => [200, { google: cfg.google !== null }, { "cache-control": "public, max-age=60" }];
+  const googleRedirectUri = `${cfg.apiUrl}/v1/login/google/callback`;
+  const seeOther = (location: string): Reply => [303, { url: location }, { location, "cache-control": "no-store" }];
+  /** Back to the sign-in page. The part after # does not go to a server or into a log. */
+  const toLogin = (params: Record<string, string>): Reply => seeOther(`${cfg.siteUrl}/login#${new URLSearchParams(params).toString()}`);
+
+  /** GET /v1/login/google?challenge=: the button opens this in the browser. */
+  function googleStart(req: IncomingMessage, url: URL): Reply {
+    limit(loginBuckets, clientIp(req), "sign-in requests from this address");
+    const challenge = url.searchParams.get("challenge");
+    if (!cfg.google || !isChallenge(challenge)) return toLogin({ google_error: "failed" });
+    db.pruneGoogleLogins(new Date(now() - GOOGLE_MINUTES * 60_000).toISOString());
+    const state = randomBytes(24).toString("base64url");
+    const nonce = randomBytes(24).toString("base64url");
+    db.addGoogleLogin({ stateHash: hashKey(state), challenge, nonce, atIso: iso() });
+    return seeOther(googleAuthUrl(cfg.google, { redirectUri: googleRedirectUri, state, nonce }));
+  }
+
+  /** Google sends the browser here. The browser takes a ticket to the website, never the session. */
+  async function googleCallback(req: IncomingMessage, url: URL): Promise<Reply> {
+    limit(confirmBuckets, `google:${clientIp(req)}`, "sign-in attempts from this address");
+    const stateHash = hashKey(url.searchParams.get("state") ?? "");
+    const row = db.googleLogin(stateHash);
+    if (!cfg.google || !row || now() - Date.parse(row.created_at) > GOOGLE_MINUTES * 60_000) return toLogin({ google_error: "expired" });
+    const code = url.searchParams.get("code");
+    if (!code) {
+      db.deleteGoogleLogin(stateHash);
+      return toLogin({ google_error: url.searchParams.get("error") === "access_denied" ? "denied" : "failed" });
+    }
+    try {
+      const who = await googleIdentity(cfg.google, { code, redirectUri: googleRedirectUri, nonce: row.nonce, nowSec: now() / 1000, fetchImpl });
+      if ("error" in who) {
+        db.deleteGoogleLogin(stateHash);
+        return toLogin({ google_error: "unverified" });
+      }
+      const ticket = randomBytes(24).toString("base64url");
+      if (!db.finishGoogleLogin(stateHash, hashKey(ticket), who.email, iso())) return toLogin({ google_error: "expired" });
+      return toLogin({ google: ticket });
+    } catch (err) {
+      log.error("[login] google:", errorMessage(err));
+      db.deleteGoogleLogin(stateHash);
+      return toLogin({ google_error: "failed" });
+    }
+  }
+
+  /** The website changes the ticket for a session. It must know the secret behind the challenge. */
+  async function googleFinish(req: IncomingMessage): Promise<Reply> {
+    const ip = clientIp(req);
+    limit(confirmBuckets, ip, "sign-in attempts from this address");
+    const body = await readJson(req);
+    const row = db.takeGoogleTicket(hashKey(String(body["ticket"] ?? "")));
+    if (!row?.email || now() - Date.parse(row.created_at) > GOOGLE_TICKET_MS || s256(String(body["verifier"] ?? "")) !== row.challenge) {
+      throw new HttpError(400, "invalid_google_login", "This sign-in with Google is not valid or has ended. Start again.");
+    }
+    return [201, enter(row.email, ip, "google")];
   }
 
   /** An account from the dashboard. It has no API key yet: the person makes one there. */
@@ -633,6 +711,132 @@ export function createApp({ db, verifier, notifier, config, fetchImpl = fetch, l
     return [200, { revoked: id }];
   }
 
+  // ------------------------------------------------------------ OAuth and the hosted MCP server
+
+  const NO_STORE = { "cache-control": "no-store" };
+  /** RFC 6749, 5.2: the clients read this shape, not ours. */
+  const oauthError = (status: number, error: string, description: string): Reply => [status, { error, error_description: description }, NO_STORE];
+
+  /** POST /oauth/register. It gives no access: a person decides on the consent page. */
+  async function registerClient(req: IncomingMessage): Promise<Reply> {
+    if (!registerBuckets.take(clientIp(req)).ok) return oauthError(429, "temporarily_unavailable", "Too many registrations from this address. Try again later.");
+    const meta = clientMetadata(await readJson(req));
+    if ("error" in meta) return oauthError(400, meta.code, meta.error);
+    db.pruneOauthClients(new Date(now() - 90 * 86_400_000).toISOString());
+    const clientId = `mxc_${randomBytes(16).toString("hex")}`;
+    db.addOauthClient({ client_id: clientId, name: meta.name, redirect_uris: meta.redirectUris }, iso());
+    return [
+      201,
+      { client_id: clientId, client_id_issued_at: Math.floor(now() / 1000), client_name: meta.name, redirect_uris: meta.redirectUris, grant_types: ["authorization_code"], response_types: ["code"], token_endpoint_auth_method: "none" },
+      NO_STORE,
+    ];
+  }
+
+  /**
+   * The request that a client put in the address of the consent page. With an unknown app or
+   * address the person stays on our page (RFC 6749, 4.1.2.1); any other fault goes back to the app.
+   */
+  function oauthRequest(p: JsonObject): { client: OauthClientRow; redirectUri: string; state: string | null; challenge: string; fault: string | null } {
+    const str = (k: string): string | null => (typeof p[k] === "string" ? p[k] : null);
+    const client = db.oauthClient(str("client_id") ?? "");
+    if (!client) throw new HttpError(404, "unknown_client", "That app is not registered here. Remove the connector and add it again.");
+    const redirectUri = str("redirect_uri") ?? (client.redirect_uris.length === 1 ? client.redirect_uris[0]! : "");
+    if (!redirectAllowed(redirectUri, client.redirect_uris)) throw new HttpError(400, "invalid_redirect_uri", "The app asked for the answer at an address that it did not register.");
+    const state = str("state");
+    const challenge = str("code_challenge") ?? "";
+    const fault =
+      str("response_type") !== "code"
+        ? redirectWith(redirectUri, { error: "unsupported_response_type", error_description: "Only response_type=code is supported." }, state)
+        : !isChallenge(challenge) || str("code_challenge_method") !== "S256"
+          ? redirectWith(redirectUri, { error: "invalid_request", error_description: "PKCE is required: send code_challenge with code_challenge_method=S256." }, state)
+          : null;
+    return { client, redirectUri, state, challenge, fault };
+  }
+
+  /** What the consent page shows. */
+  function oauthConsent(req: IncomingMessage, url: URL): Reply {
+    const { account } = owner(req);
+    const r = oauthRequest(Object.fromEntries(url.searchParams));
+    if (r.fault) return [200, { redirect: r.fault }];
+    return [200, { client_name: r.client.name, sent_to: new URL(r.redirectUri).host || new URL(r.redirectUri).protocol, email: account.email, credits: account.credits, too_many_keys: db.countKeysWithout(account.id, r.client.client_id) >= MAX_KEYS }];
+  }
+
+  /** The decision of the person: {allow, ...the request}. The answer is where the browser goes next. */
+  async function oauthDecide(req: IncomingMessage): Promise<Reply> {
+    const { account } = owner(req);
+    const body = await readJson(req);
+    const r = oauthRequest(body);
+    if (r.fault) return [200, { redirect: r.fault }];
+    if (body["allow"] !== true) return [200, { redirect: redirectWith(r.redirectUri, { error: "access_denied", error_description: "The person did not allow the access." }, r.state) }];
+    if (db.countKeysWithout(account.id, r.client.client_id) >= MAX_KEYS) throw new HttpError(409, "too_many_keys", `An account has at most ${MAX_KEYS} API keys. Revoke one first.`, { max: MAX_KEYS });
+    db.pruneOauthCodes(new Date(now() - OAUTH_CODE_MS).toISOString());
+    const code = randomBytes(32).toString("base64url");
+    db.addOauthCode({ code_hash: hashKey(code), client_id: r.client.client_id, account_id: account.id, redirect_uri: r.redirectUri, challenge: r.challenge, created_at: iso() });
+    log.info(`[oauth] account ${account.id} allowed ${r.client.client_id}`);
+    return [200, { redirect: redirectWith(r.redirectUri, { code }, r.state) }, NO_STORE];
+  }
+
+  async function oauthToken(req: IncomingMessage): Promise<Reply> {
+    if (!registerBuckets.take(`token:${clientIp(req)}`).ok) return oauthError(429, "temporarily_unavailable", "Too many requests from this address. Try again later.");
+    const form = new URLSearchParams(await readBody(req));
+    if (form.get("grant_type") !== "authorization_code") return oauthError(400, "unsupported_grant_type", "This server supports grant_type=authorization_code only.");
+    const row = db.takeOauthCode(hashKey(form.get("code") ?? ""));
+    const redirectUri = form.get("redirect_uri");
+    const good = row && now() - Date.parse(row.created_at) <= OAUTH_CODE_MS && row.client_id === form.get("client_id") && (redirectUri === null || redirectUri === row.redirect_uri) && s256(form.get("code_verifier") ?? "") === row.challenge;
+    if (!good) return oauthError(400, "invalid_grant", "The code is not valid, was used already, or has ended. Start again.");
+    const account = db.keyById(row.account_id);
+    const client = db.oauthClient(row.client_id);
+    if (!account || account.revoked || !client) return oauthError(400, "invalid_grant", "The account or the app is not active.");
+    const { key, hash, prefix } = newApiKey();
+    if (!db.addApiKey(account.id, { name: client.name, keyHash: hash, keyPrefix: prefix, oauthClientId: client.client_id }, MAX_KEYS)) return oauthError(400, "invalid_grant", `The account has ${MAX_KEYS} API keys, and that is the limit. Revoke one first.`);
+    db.countFunnel("mcp_connect");
+    log.info(`[oauth] account ${account.id} made ${prefix} for ${client.client_id}`);
+    return [200, { access_token: key, token_type: "Bearer" }, NO_STORE];
+  }
+
+  /** RFC 7009: always 200, so the answer does not tell if the token was good. */
+  async function oauthRevoke(req: IncomingMessage): Promise<Reply> {
+    const token = new URLSearchParams(await readBody(req)).get("token") ?? "";
+    if (db.revokeOauthKey(hashKey(token))) log.info(`[oauth] revoked ${token.slice(0, 12)}`);
+    return [200, {}, NO_STORE];
+  }
+
+  async function mcp(req: IncomingMessage, res: ServerResponse): Promise<void> {
+    let account: KeyRow;
+    try {
+      account = authenticate(req);
+    } catch (err) {
+      if (!(err instanceof HttpError)) throw err;
+      // 401 with this header is how a client learns where to sign in, also when a key was revoked.
+      const sent = err.body.error === "missing_api_key" ? "" : 'error="invalid_token", ';
+      res.setHeader("www-authenticate", `Bearer ${sent}resource_metadata="${cfg.apiUrl}${RESOURCE_METADATA_PATH}"`);
+      throw new HttpError(401, err.body.error, err.body.message);
+    }
+    if (req.method !== "POST") {
+      res.setHeader("allow", "POST, OPTIONS");
+      throw new HttpError(405, "method_not_allowed", "This MCP server keeps no session. Send each message with POST.");
+    }
+    const body = await readJson(req);
+    const server = buildMcpServer(
+      {
+        verify: (emails) => verifyFor(db.keyById(account.id) ?? account, { emails }),
+        balance: () => balanceOf(db.keyById(account.id) ?? account),
+        checkout: (packs) => checkoutFor(db.keyById(account.id) ?? account, () => packs),
+      },
+      {
+        version: VERSION,
+        maxEmails: MAX_EMAILS,
+        price: `${cfg.packUsd} USD per ${cfg.packCredits.toLocaleString("en-US")}`,
+        errorBody(err) {
+          if (err instanceof HttpError) return err.body;
+          log.error("[mcp] tool failed:", err);
+          return { error: "internal", message: "Something broke on our side. It is logged." };
+        },
+      },
+    );
+    await handleMcp(server, req, res, body);
+  }
+
   /** The last N days, each day in the list, also a day with no calls. */
   function usage(req: IncomingMessage, url: URL): Reply {
     const { account } = owner(req);
@@ -697,6 +901,7 @@ export function createApp({ db, verifier, notifier, config, fetchImpl = fetch, l
           "GET /v1/balance": "-> {email, credits, checks_total}. Bearer key.",
           "POST /v1/credits/checkout": '{"packs": 1} -> {url}. Bearer key. Pay at the URL; credits land on confirmation.',
           "GET /status": "-> {state, checks}. The hourly health check, 90 days. No auth.",
+          "POST /mcp": "The hosted MCP server (Streamable HTTP). Bearer key, or sign in with OAuth.",
           "GET /v1/buy/{token}": "The key's own payment link (checkout_url in a 402, buy_url in balance). Redirects to Stripe Checkout; it never expires.",
         },
         verdict: { action: ["send", "hold", "kill"], verdict: ["OK", "WEAK", "DEAD"], checks: ["syntax", "mx", "provider", "smtp", "catch_all"] },
@@ -719,12 +924,20 @@ export function createApp({ db, verifier, notifier, config, fetchImpl = fetch, l
     "POST /v1/feedback": feedback,
     "POST /v1/login": login,
     "POST /v1/login/confirm": confirmLogin,
+    "GET /v1/login/options": loginOptions,
+    "POST /v1/login/google": googleFinish,
+    "POST /v1/oauth/authorize": oauthDecide,
+    "POST /oauth/register": registerClient,
+    "POST /oauth/token": oauthToken,
+    "POST /oauth/revoke": oauthRevoke,
     "POST /v1/logout": logout,
     "GET /v1/account": getAccount,
     "GET /v1/keys": listKeys,
     "POST /v1/keys": createKey,
     "GET /v1/credits/history": creditsHistory,
   };
+
+  const METADATA_HEADERS = { "cache-control": "public, max-age=3600" };
 
   // ------------------------------------------------------------ dispatcher
 
@@ -735,7 +948,8 @@ export function createApp({ db, verifier, notifier, config, fetchImpl = fetch, l
     const path = url.pathname.replace(/\/+$/, "") || "/";
     res.setHeader("access-control-allow-origin", "*");
     res.setHeader("access-control-allow-methods", "GET, POST, DELETE, OPTIONS");
-    res.setHeader("access-control-allow-headers", "authorization, content-type, x-api-key");
+    res.setHeader("access-control-allow-headers", "authorization, content-type, x-api-key, mcp-protocol-version, mcp-session-id");
+    res.setHeader("access-control-expose-headers", "www-authenticate, retry-after");
     res.setHeader("access-control-max-age", "86400");
     if (method === "OPTIONS") {
       res.writeHead(204).end();
@@ -749,7 +963,18 @@ export function createApp({ db, verifier, notifier, config, fetchImpl = fetch, l
       const confirmPath = method === "POST" ? path.match(/^\/v1\/keys\/(\d{1,15})\/confirm$/)?.[1] : undefined;
       const keyPath = method === "DELETE" ? path.match(/^\/v1\/keys\/(\d{1,15})$/)?.[1] : undefined;
       let extra: Record<string, string> | undefined;
+      if (path === MCP_PATH) {
+        await mcp(req, res);
+        log.info(`${method} ${path} ${res.statusCode} ${now() - t0}ms`);
+        return;
+      }
       if (route) [status, body, extra] = await route(req);
+      // A client may put the path of the server after the well-known part (RFC 9728, 3.1).
+      else if (method === "GET" && (path === RESOURCE_METADATA_PATH || path === `${RESOURCE_METADATA_PATH}${MCP_PATH}`)) [status, body, extra] = [200, resourceMetadata(cfg.apiUrl, cfg.siteUrl), METADATA_HEADERS];
+      else if (method === "GET" && (path === SERVER_METADATA_PATH || path === `${SERVER_METADATA_PATH}${MCP_PATH}`)) [status, body, extra] = [200, serverMetadata(cfg.apiUrl, cfg.siteUrl), METADATA_HEADERS];
+      else if (method === "GET" && path === "/v1/login/google") [status, body, extra] = googleStart(req, url);
+      else if (method === "GET" && path === "/v1/login/google/callback") [status, body, extra] = await googleCallback(req, url);
+      else if (method === "GET" && path === "/v1/oauth/request") [status, body, extra] = oauthConsent(req, url);
       else if (buyPath) [status, body, extra] = await buy(req, buyPath, url);
       else if (confirmPath) [status, body, extra] = confirmKey(req, Number(confirmPath));
       else if (keyPath) [status, body, extra] = revokeKey(req, Number(keyPath));
@@ -767,6 +992,7 @@ export function createApp({ db, verifier, notifier, config, fetchImpl = fetch, l
         log.error(`[500] ${method} ${path}:`, err);
       }
     }
+    if (res.headersSent) return void res.end();
     const json = JSON.stringify(body);
     res.writeHead(status, { "content-type": "application/json; charset=utf-8", "content-length": Buffer.byteLength(json) });
     res.end(json);
