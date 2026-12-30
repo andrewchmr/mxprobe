@@ -11,7 +11,7 @@ import { isFreeMailDomain } from "./freemail.ts";
 import { createCheckoutSession, verifyStripeSignature } from "./stripe.ts";
 import { loginEmail, signupEmail, purchaseEmail, type Notifier } from "./notify.ts";
 import { statusView } from "./status.ts";
-import type { ApiKeyRow, Db, KeyRow, UsageDay } from "./db.ts";
+import { NO_FIRST_KEY, type ApiKeyRow, type Db, type KeyRow, type UsageDay } from "./db.ts";
 import type { FetchLike, Logger } from "./types.ts";
 
 /** The server version, read from package.json so a bump is one edit there. */
@@ -21,8 +21,13 @@ const MAX_EMAILS = 100;
 /** API keys that work, per account. */
 export const MAX_KEYS = 10;
 const LOGIN_CODE_MINUTES = 10;
+/** Eight digits: with the limits below, a guess of a code does not succeed in practice. */
+const LOGIN_CODE_DIGITS = 8;
 const LOGIN_CODE_ATTEMPTS = 5;
 const LOGIN_MAIL_GAP_MS = 60_000;
+/** Codes an hour for one address: from one IP address, and from all together. */
+const LOGIN_MAILS_PER_IP = 5;
+const LOGIN_MAILS = 30;
 /** The usage page shows this many days at most. */
 const MAX_USAGE_DAYS = 90;
 
@@ -149,7 +154,6 @@ export function createApp({ db, verifier, notifier, config, fetchImpl = fetch, l
   const publicBuckets = createBuckets({ capacity: 10, refillPerSec: 10 / 3600, now });
   // Sign-in has its own buckets: a person who mistypes a code must not run out of signups.
   const loginBuckets = createBuckets({ capacity: 20, refillPerSec: 20 / 3600, now });
-  const loginMailBuckets = createBuckets({ capacity: 5, refillPerSec: 5 / 3600, now });
   const confirmBuckets = createBuckets({ capacity: 15, refillPerSec: 15 / 3600, now });
   const startedAt = now();
   const iso = (): string => new Date(now()).toISOString();
@@ -289,6 +293,31 @@ export function createApp({ db, verifier, notifier, config, fetchImpl = fetch, l
 
   // ------------------------------------------------------------ handlers
 
+  function signupLimit(ip: string): void {
+    const since = new Date(now() - 24 * 3600 * 1000).toISOString();
+    if (db.signupsFromIp(ip, since) >= cfg.signupsPerDayPerIp) {
+      throw new HttpError(429, "too_many_signups", `At most ${cfg.signupsPerDayPerIp} signups a day from one address`);
+    }
+  }
+
+  async function requireMailServer(domain: string): Promise<void> {
+    if (isDisposableDomain(domain)) throw new HttpError(422, "disposable_domain", "Use an address you will keep; the key or the code is mailed there.");
+    const dns = await checkDomain(domain, { resolver: cfg.resolver });
+    if (dns.verdict === "DEAD") throw new HttpError(422, "undeliverable_email", `That address cannot receive mail: ${dns.reason}`);
+  }
+
+  /** The free checks come once per IP and once per company domain; a repeat account works but starts at 0. */
+  function freeChecks(ip: string, domain: string): { credits: number; noFreeReason: string | null } {
+    const since = new Date(now() - cfg.freeKeyIpDays * 24 * 3600 * 1000).toISOString();
+    const noFreeReason =
+      cfg.freeKeyIpDays > 0 && db.signupsFromIp(ip, since) > 0
+        ? "this IP address already has a key with the free checks"
+        : cfg.freeKeyPerDomain && !isFreeMailDomain(domain) && db.keysOnDomain(domain) > 0
+          ? `${domain} already has a key with the free checks`
+          : null;
+    return { credits: noFreeReason ? 0 : cfg.freeCredits, noFreeReason };
+  }
+
   async function signup(req: IncomingMessage): Promise<Reply> {
     publicLimit(req, "signup");
     const body = await readJson(req);
@@ -297,28 +326,13 @@ export function createApp({ db, verifier, notifier, config, fetchImpl = fetch, l
     // One key per mailbox: the whole address is compared case-insensitively.
     const email = parsed.email.toLowerCase();
     const { domain } = parsed;
-    if (isDisposableDomain(domain)) throw new HttpError(422, "disposable_domain", "Sign up with an address you will keep; the key is mailed there.");
-
     const ip = clientIp(req);
-    const since = new Date(now() - 24 * 3600 * 1000).toISOString();
-    if (db.signupsFromIp(ip, since) >= cfg.signupsPerDayPerIp) {
-      throw new HttpError(429, "too_many_signups", `At most ${cfg.signupsPerDayPerIp} signups a day from one address`);
-    }
+    signupLimit(ip);
     if (db.keyByEmail(email)) {
       throw new HttpError(409, "already_registered", `This address already has a key; it was mailed at signup. Lost it? Sign in at ${cfg.siteUrl}/login with a code by mail and make a new one.`);
     }
-    const dns = await checkDomain(domain, { resolver: cfg.resolver });
-    if (dns.verdict === "DEAD") throw new HttpError(422, "undeliverable_email", `That address cannot receive the key: ${dns.reason}`);
-
-    // The free checks come once per IP and once per company domain; a repeat key works but starts at 0.
-    const ipSince = new Date(now() - cfg.freeKeyIpDays * 24 * 3600 * 1000).toISOString();
-    const noFreeReason =
-      cfg.freeKeyIpDays > 0 && db.signupsFromIp(ip, ipSince) > 0
-        ? "this IP address already has a key with the free checks"
-        : cfg.freeKeyPerDomain && !isFreeMailDomain(domain) && db.keysOnDomain(domain) > 0
-          ? `${domain} already has a key with the free checks`
-          : null;
-    const credits = noFreeReason ? 0 : cfg.freeCredits;
+    await requireMailServer(domain);
+    const { credits, noFreeReason } = freeChecks(ip, domain);
 
     const { key, hash, prefix } = newApiKey();
     let row: KeyRow;
@@ -343,8 +357,6 @@ export function createApp({ db, verifier, notifier, config, fetchImpl = fetch, l
       mailed,
       message: `Keep this key; it is shown once${mailed ? " and was mailed to you" : ""}. Send it as Authorization: Bearer <key>. ${free}`,
       checkout_url: checkoutUrl,
-      // The site asks for a sign-in with the signup, so that the new account opens in the dashboard.
-      ...(body["session"] === true ? { session_token: newSession(row).session_token } : {}),
     };
     return [201, res];
   }
@@ -469,58 +481,75 @@ export function createApp({ db, verifier, notifier, config, fetchImpl = fetch, l
 
   // ------------------------------------------------------------ the dashboard
 
-  const loginHash = (accountId: number, code: string): string => hashKey(`login:${accountId}:${code}`);
-
-  /** Mails a code. The answer is the same with or without an account. */
+  /**
+   * Mails a code, for an account that exists and for a new one: the first
+   * sign-in makes the account. So the answer does not tell which one it is,
+   * and nobody gets into an account without its mailbox.
+   */
   async function login(req: IncomingMessage): Promise<Reply> {
-    limit(loginBuckets, clientIp(req), "sign-in requests from this address");
+    const ip = clientIp(req);
+    limit(loginBuckets, ip, "sign-in requests from this address");
     const parsed = parseAddress((await readJson(req))["email"]);
     if (parsed.error !== undefined) throw new HttpError(400, "invalid_email", `email: ${parsed.error}`);
     const email = parsed.email.toLowerCase();
-    const account = db.keyByEmail(email);
-    const last = account ? db.loginCodeOf(account.id) : null;
-    const waits = last !== null && now() - Date.parse(last.created_at) < LOGIN_MAIL_GAP_MS;
-    if (account && !account.revoked && !waits && loginMailBuckets.take(account.id).ok) {
-      const code = String(randomInt(0, 1_000_000)).padStart(6, "0");
-      db.setLoginCode(account.id, loginHash(account.id, code), iso());
-      // Not awaited: the time of the answer must not tell that the account exists.
-      void notifier.email({ to: account.email, replyTo: "hello@mxprobe.dev", ...loginEmail({ code, siteUrl: cfg.siteUrl, minutes: LOGIN_CODE_MINUTES }) }).then((mailed) => {
-        if (mailed) return;
-        db.clearLoginCode(account.id);
-        log.error(`[login] the mail for account ${account.id} failed`);
-      });
+    await requireMailServer(parsed.domain);
+
+    db.pruneLoginCodes(new Date(now() - 24 * 3600 * 1000).toISOString());
+    const recent = db.loginCodesFor(email, new Date(now() - 3600 * 1000).toISOString());
+    const mine = recent.filter((r) => r.ip === ip);
+    const gapMs = mine[0] ? LOGIN_MAIL_GAP_MS - (now() - Date.parse(mine[0].created_at)) : 0;
+    const waitSec = gapMs > 0 ? Math.ceil(gapMs / 1000) : mine.length >= LOGIN_MAILS_PER_IP || recent.length >= LOGIN_MAILS ? 3600 : 0;
+    if (waitSec > 0) throw new HttpError(429, "rate_limited", `A code was mailed to ${email} already. Use that one, or ask again in ${waitSec === 3600 ? "an hour" : `${waitSec} seconds`}.`, { retry_after_seconds: waitSec });
+
+    const loginId = `mxl_${randomBytes(16).toString("hex")}`;
+    const code = String(randomInt(0, 10 ** LOGIN_CODE_DIGITS)).padStart(LOGIN_CODE_DIGITS, "0");
+    db.addLoginCode({ idHash: hashKey(loginId), email, ip, codeHash: hashKey(`${loginId}:${code}`), atIso: iso() });
+    if (!(await notifier.email({ to: email, replyTo: "hello@mxprobe.dev", ...loginEmail({ code, siteUrl: cfg.siteUrl, minutes: LOGIN_CODE_MINUTES }) }))) {
+      log.error("[login] the mail with the code failed");
+      throw new HttpError(503, "mail_failed", "The code could not be mailed. Try again in some minutes, or write to hello@mxprobe.dev.");
     }
-    const res: LoginResponse = { message: `If ${email} has an account, a six-digit code was mailed to it. The code works once, for ${LOGIN_CODE_MINUTES} minutes.` };
+    const res: LoginResponse = { login_id: loginId, message: `A code was mailed to ${email}. It works once, for ${LOGIN_CODE_MINUTES} minutes.` };
     return [200, res];
   }
 
   async function confirmLogin(req: IncomingMessage): Promise<Reply> {
-    limit(confirmBuckets, clientIp(req), "sign-in attempts from this address");
+    const ip = clientIp(req);
+    limit(confirmBuckets, ip, "sign-in attempts from this address");
     const body = await readJson(req);
-    const parsed = parseAddress(body["email"]);
+    const loginId = typeof body["login_id"] === "string" ? body["login_id"] : "";
     const code = typeof body["code"] === "string" ? body["code"].replace(/\s+/g, "") : "";
     const refused = () => new HttpError(400, "invalid_login_code", `That code is not valid, was used already, had ${LOGIN_CODE_ATTEMPTS} wrong attempts, or is older than ${LOGIN_CODE_MINUTES} minutes. Ask for a new one.`);
-    if (parsed.error !== undefined || !/^\d{6}$/.test(code)) throw refused();
-    const account = db.keyByEmail(parsed.email.toLowerCase());
-    const row = account ? db.loginCodeOf(account.id) : null;
-    if (!account || !row) throw refused();
-    if (row.attempts >= LOGIN_CODE_ATTEMPTS || now() - Date.parse(row.created_at) > LOGIN_CODE_MINUTES * 60_000) throw refused();
-    if (!timingSafeEqual(Buffer.from(row.code_hash), Buffer.from(loginHash(account.id, code)))) {
-      db.failLoginCode(account.id);
-      throw refused();
-    }
-    db.clearLoginCode(account.id);
-    requireActive(account);
-    log.info(`[login] ${account.key_prefix}`);
-    return [201, newSession(account)];
+    const idHash = hashKey(loginId);
+    const row = db.loginCode(idHash);
+    if (!row || row.used || now() - Date.parse(row.created_at) > LOGIN_CODE_MINUTES * 60_000) throw refused();
+    if (!db.countLoginAttempt(idHash, LOGIN_CODE_ATTEMPTS)) throw refused();
+    if (!timingSafeEqual(Buffer.from(row.code_hash), Buffer.from(hashKey(`${loginId}:${code}`)))) throw refused();
+
+    const known = db.keyByEmail(row.email);
+    if (known) requireActive(known);
+    else signupLimit(ip);
+    if (!db.useLoginCode(idHash)) throw refused();
+    const account = known ?? newAccount(row.email, ip);
+    log.info(`[login] account ${account.id}${known ? "" : " new"}`);
+    return [201, newSession(account, !known)];
   }
 
-  function newSession(account: KeyRow): SessionResponse {
+  /** An account from the dashboard. It has no API key yet: the person makes one there. */
+  function newAccount(email: string, ip: string): KeyRow {
+    const { credits, noFreeReason } = freeChecks(ip, email.slice(email.lastIndexOf("@") + 1));
+    // The hash is of a random value that nobody has: it is only the secret of the payment link.
+    const row = db.createKey({ email, keyHash: hashKey(randomBytes(32).toString("hex")), keyPrefix: NO_FIRST_KEY, credits, ip });
+    db.countFunnel(noFreeReason ? "signup_no_free" : "signup");
+    log.info(`[signup] account ${row.id} ${email} ip=${ip} from=dashboard free=${credits}`);
+    return row;
+  }
+
+  function newSession(account: KeyRow, isNew: boolean): SessionResponse {
     const token = `mxs_${randomBytes(24).toString("hex")}`;
     const expiresAt = new Date(now() + cfg.sessionDays * 86_400_000).toISOString();
     db.pruneSessions(iso());
     db.createSession(account.id, hashKey(token), iso(), expiresAt);
-    return { session_token: token, expires_at: expiresAt };
+    return { session_token: token, expires_at: expiresAt, new_account: isNew };
   }
 
   function logout(req: IncomingMessage): Reply {

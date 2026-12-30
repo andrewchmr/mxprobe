@@ -14,7 +14,7 @@ export interface TakeResult {
 export interface Buckets {
   /** Take n tokens for id. */
   take(id: string | number, n?: number): TakeResult;
-  /** How many ids are tracked; idle ones are swept every ten minutes. */
+  /** How many ids are tracked; the ones that are full again are swept every ten minutes. */
   size(): number;
 }
 
@@ -27,6 +27,8 @@ const SWEEP_MS = 600_000;
 
 export function createBuckets({ capacity, refillPerSec, now = Date.now }: BucketOptions): Buckets {
   const buckets = new Map<string | number, Bucket>();
+  // Not before the bucket is full again: a new bucket is full, so an earlier sweep would give tokens away.
+  const idleMs = Math.max(SWEEP_MS, (capacity / refillPerSec) * 1000);
   let lastSweep = now();
 
   function bucket(id: string | number): Bucket {
@@ -41,7 +43,7 @@ export function createBuckets({ capacity, refillPerSec, now = Date.now }: Bucket
     }
     if (t - lastSweep > SWEEP_MS) {
       lastSweep = t;
-      for (const [k, v] of buckets) if (t - v.at > SWEEP_MS) buckets.delete(k);
+      for (const [k, v] of buckets) if (t - v.at > idleMs) buckets.delete(k);
     }
     return b;
   }

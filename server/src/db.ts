@@ -88,13 +88,19 @@ CREATE TABLE IF NOT EXISTS api_keys (
   revoked_at TEXT
 );
 CREATE INDEX IF NOT EXISTS api_keys_account ON api_keys(account_id);
--- One open sign-in code per account.
+-- A sign-in that waits for its mailed code. The browser that asked holds the id
+-- behind id_hash, so nobody else can use up the attempts of this code. A row
+-- is there for each request, also with no account: the rows are the rate limit.
 CREATE TABLE IF NOT EXISTS login_codes (
-  account_id INTEGER PRIMARY KEY REFERENCES keys(id),
+  id_hash TEXT PRIMARY KEY,
+  email TEXT NOT NULL,
+  ip TEXT NOT NULL,
   code_hash TEXT NOT NULL,
   attempts INTEGER NOT NULL DEFAULT 0,
+  used INTEGER NOT NULL DEFAULT 0,
   created_at TEXT NOT NULL
 );
+CREATE INDEX IF NOT EXISTS login_codes_email ON login_codes(email, created_at);
 -- A session token of the dashboard. It works until expires_at or sign-out.
 CREATE TABLE IF NOT EXISTS sessions (
   id INTEGER PRIMARY KEY,
@@ -164,10 +170,20 @@ export interface ApiKeyRow {
   revoked_at: string | null;
 }
 
+/** The name of the key that a signup by API gives. */
+const SIGNUP_KEY_NAME = "API signup";
+
+/** The key_prefix of an account that a person made in the dashboard: it has no key yet. */
+export const NO_FIRST_KEY = "dashboard";
+
 export interface LoginCodeRow {
-  account_id: number;
+  id_hash: string;
+  email: string;
+  ip: string;
   code_hash: string;
   attempts: number;
+  /** 0 or 1 */
+  used: number;
   created_at: string;
 }
 
@@ -274,10 +290,16 @@ export interface Db {
   /** False when the account has no such key that works. */
   revokeApiKey(accountId: number, id: number): boolean;
   touchApiKey(id: number): void;
-  setLoginCode(accountId: number, codeHash: string, atIso: string): void;
-  loginCodeOf(accountId: number): LoginCodeRow | null;
-  failLoginCode(accountId: number): void;
-  clearLoginCode(accountId: number): void;
+  addLoginCode(row: { idHash: string; email: string; ip: string; codeHash: string; atIso: string }): void;
+  loginCode(idHash: string): LoginCodeRow | null;
+  /** When the sign-ins for this address were asked for, the newest first. */
+  loginCodesFor(email: string, sinceIso: string): { ip: string; created_at: string }[];
+  /** Atomic: false when the code had `max` attempts already. */
+  countLoginAttempt(idHash: string, max: number): boolean;
+  /** Atomic: true for the one caller that may use the code. */
+  useLoginCode(idHash: string): boolean;
+  /** Delete the codes asked for before the ISO timestamp. */
+  pruneLoginCodes(beforeIso: string): number;
   createSession(accountId: number, tokenHash: string, atIso: string, expiresIso: string): void;
   sessionByHash(tokenHash: string): SessionRow | null;
   deleteSession(id: number): void;
@@ -328,7 +350,7 @@ export function openDb(path = ":memory:"): Db {
   db.exec("CREATE INDEX IF NOT EXISTS credit_events_key ON credit_events(key_id)");
   // Accounts from before the api_keys table: their one key moves in. A key that is there stays as it is.
   db.exec(`INSERT OR IGNORE INTO api_keys (account_id, key_hash, key_prefix, name, created_at, last_used_at)
-    SELECT id, key_hash, key_prefix, 'Default', created_at, last_used_at FROM keys`);
+    SELECT id, key_hash, key_prefix, '${SIGNUP_KEY_NAME}', created_at, last_used_at FROM keys WHERE key_prefix <> '${NO_FIRST_KEY}'`);
 
   const q = {
     insertKey: db.prepare("INSERT INTO keys (key_hash, key_prefix, email, credits, signup_ip) VALUES (?, ?, ?, ?, ?)"),
@@ -339,10 +361,12 @@ export function openDb(path = ":memory:"): Db {
     insertApiKey: db.prepare("INSERT INTO api_keys (account_id, key_hash, key_prefix, name) VALUES (?, ?, ?, ?)"),
     revokeApiKey: db.prepare(`UPDATE api_keys SET revoked_at = ${NOW} WHERE id = ? AND account_id = ? AND revoked_at IS NULL`),
     touchApiKey: db.prepare(`UPDATE api_keys SET last_used_at = ${NOW} WHERE id = ?`),
-    setLoginCode: db.prepare("INSERT INTO login_codes (account_id, code_hash, attempts, created_at) VALUES (?, ?, 0, ?) ON CONFLICT(account_id) DO UPDATE SET code_hash = excluded.code_hash, attempts = 0, created_at = excluded.created_at"),
-    loginCodeOf: db.prepare("SELECT * FROM login_codes WHERE account_id = ?"),
-    failLoginCode: db.prepare("UPDATE login_codes SET attempts = attempts + 1 WHERE account_id = ?"),
-    clearLoginCode: db.prepare("DELETE FROM login_codes WHERE account_id = ?"),
+    addLoginCode: db.prepare("INSERT INTO login_codes (id_hash, email, ip, code_hash, created_at) VALUES (?, ?, ?, ?, ?)"),
+    loginCode: db.prepare("SELECT * FROM login_codes WHERE id_hash = ?"),
+    loginCodesFor: db.prepare("SELECT ip, created_at FROM login_codes WHERE email = ? AND created_at > ? ORDER BY created_at DESC"),
+    countLoginAttempt: db.prepare("UPDATE login_codes SET attempts = attempts + 1 WHERE id_hash = ? AND attempts < ?"),
+    useLoginCode: db.prepare("UPDATE login_codes SET used = 1 WHERE id_hash = ? AND used = 0"),
+    pruneLoginCodes: db.prepare("DELETE FROM login_codes WHERE created_at < ?"),
     createSession: db.prepare("INSERT INTO sessions (account_id, token_hash, created_at, expires_at) VALUES (?, ?, ?, ?)"),
     sessionByHash: db.prepare("SELECT id, account_id, created_at, expires_at FROM sessions WHERE token_hash = ?"),
     deleteSession: db.prepare("DELETE FROM sessions WHERE id = ?"),
@@ -406,7 +430,7 @@ export function openDb(path = ":memory:"): Db {
     createKey({ email, keyHash, keyPrefix, credits, ip }) {
       return transaction("BEGIN IMMEDIATE", () => {
         const { lastInsertRowid } = q.insertKey.run(keyHash, keyPrefix, email, credits, ip ?? null);
-        q.insertApiKey.run(lastInsertRowid, keyHash, keyPrefix, "Default");
+        if (keyPrefix !== NO_FIRST_KEY) q.insertApiKey.run(lastInsertRowid, keyHash, keyPrefix, SIGNUP_KEY_NAME);
         q.creditEvent.run(lastInsertRowid, credits, "signup", null, null, null);
         return keyRow(lastInsertRowid);
       });
@@ -445,10 +469,12 @@ export function openDb(path = ":memory:"): Db {
     revokeApiKey: (accountId, id) => Number(q.revokeApiKey.run(id, accountId).changes) === 1,
     touchApiKey: (id) => void q.touchApiKey.run(id),
 
-    setLoginCode: (accountId, codeHash, atIso) => void q.setLoginCode.run(accountId, codeHash, atIso),
-    loginCodeOf: (accountId) => plain<LoginCodeRow>(q.loginCodeOf.get(accountId)),
-    failLoginCode: (accountId) => void q.failLoginCode.run(accountId),
-    clearLoginCode: (accountId) => void q.clearLoginCode.run(accountId),
+    addLoginCode: ({ idHash, email, ip, codeHash, atIso }) => void q.addLoginCode.run(idHash, email, ip, codeHash, atIso),
+    loginCode: (idHash) => plain<LoginCodeRow>(q.loginCode.get(idHash)),
+    loginCodesFor: (email, sinceIso) => plainAll<{ ip: string; created_at: string }>(q.loginCodesFor.all(email, sinceIso)),
+    countLoginAttempt: (idHash, max) => Number(q.countLoginAttempt.run(idHash, max).changes) === 1,
+    useLoginCode: (idHash) => Number(q.useLoginCode.run(idHash).changes) === 1,
+    pruneLoginCodes: (beforeIso) => Number(q.pruneLoginCodes.run(beforeIso).changes),
     createSession: (accountId, tokenHash, atIso, expiresIso) => void q.createSession.run(accountId, tokenHash, atIso, expiresIso),
     sessionByHash: (tokenHash) => plain<SessionRow>(q.sessionByHash.get(tokenHash)),
     deleteSession: (id) => void q.deleteSession.run(id),

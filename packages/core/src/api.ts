@@ -23,8 +23,6 @@ export interface SignupResponse {
   message: string;
   /** The key's payment link; it never expires. */
   checkout_url?: string;
-  /** Only when the body asked for it with {"session": true}. */
-  session_token?: string;
 }
 
 export interface VerifyResponse {
@@ -55,6 +53,8 @@ export interface CheckoutResponse {
 // ------------------------------------------------------------ the dashboard
 
 export interface LoginResponse {
+  /** Send it back with the code. The code works only together with it. */
+  login_id: string;
   message: string;
 }
 
@@ -62,6 +62,8 @@ export interface LoginResponse {
 export interface SessionResponse {
   session_token: string;
   expires_at: string;
+  /** True when this sign-in made the account. */
+  new_account: boolean;
 }
 
 export interface AccountResponse {

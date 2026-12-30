@@ -49,3 +49,13 @@ test("token bucket: idle buckets are swept after ten minutes", () => {
   b.take("new");
   assert.equal(b.size(), 1);
 });
+
+test("a slow bucket is not swept before it is full again", () => {
+  let t = 0;
+  const b = createBuckets({ capacity: 2, refillPerSec: 2 / 3600, now: () => t });
+  b.take("slow");
+  b.take("slow");
+  t = 1_200_000; // 20 minutes: two thirds of a token
+  b.take("other");
+  assert.equal(b.take("slow").ok, false);
+});

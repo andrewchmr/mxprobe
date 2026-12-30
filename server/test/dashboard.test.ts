@@ -6,17 +6,23 @@ import { DatabaseSync } from "node:sqlite";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { openDb } from "../src/db.ts";
+import { NO_FIRST_KEY, openDb } from "../src/db.ts";
 import { buyToken, MAX_KEYS } from "../src/app.ts";
 import { signPayload } from "../src/stripe.ts";
 import { STATUS_STALE_MS } from "../src/status.ts";
 import { boot, canned, fakeVerifier, type Booted } from "./helpers.ts";
 
-const codeIn = (t: Booted): string => t.notifier.sent.emails.at(-1)?.text.match(/^ {2}(\d{6})$/m)?.[1] ?? "";
+const codeIn = (t: Booted): string => t.notifier.sent.emails.at(-1)?.text.match(/^ {2}(\d{8})$/m)?.[1] ?? "";
+const wrong = (code: string): string => (code === "00000000" ? "00000001" : "00000000");
+
+async function ask(t: Booted, email = "ops@good.test"): Promise<{ login_id: string; code: string }> {
+  const r = await t.api("POST", "/v1/login", { email });
+  assert.equal(r.status, 200, JSON.stringify(r.body));
+  return { login_id: r.body.login_id, code: codeIn(t) };
+}
 
 async function signIn(t: Booted, email = "ops@good.test"): Promise<Record<string, string>> {
-  assert.equal((await t.api("POST", "/v1/login", { email })).status, 200);
-  const r = await t.api("POST", "/v1/login/confirm", { email, code: codeIn(t) });
+  const r = await t.api("POST", "/v1/login/confirm", await ask(t, email));
   assert.equal(r.status, 201, JSON.stringify(r.body));
   assert.match(r.body.session_token, /^mxs_[0-9a-f]{48}$/);
   return t.bearer(r.body.session_token);
@@ -26,14 +32,17 @@ test("login: a mailed code gives a session once; sign-out ends it", async () => 
   const t = await boot();
   try {
     const { headers: keyHeaders } = await t.signup();
-    const session = await signIn(t);
-    const code = codeIn(t);
+    const asked = await ask(t);
+    const done = await t.api("POST", "/v1/login/confirm", asked);
+    assert.equal(done.status, 201);
+    assert.equal(done.body.new_account, false);
+    const session = t.bearer(done.body.session_token);
     const a = await t.api("GET", "/v1/account", undefined, session);
     assert.equal(a.status, 200);
     assert.equal(a.body.email, "ops@good.test");
     assert.equal(a.body.credits, 100);
     assert.equal(a.body.has_purchased, false);
-    assert.equal((await t.api("POST", "/v1/login/confirm", { email: "ops@good.test", code })).body.error, "invalid_login_code", "a code works once");
+    assert.equal((await t.api("POST", "/v1/login/confirm", asked)).body.error, "invalid_login_code", "a code works once");
     assert.equal((await t.api("GET", "/v1/balance", undefined, session)).status, 200, "a session can do what a key can");
     assert.equal((await t.api("GET", "/v1/account", undefined, keyHeaders)).body.error, "sign_in_required", "an API key is not a sign-in");
     assert.equal((await t.api("POST", "/v1/logout", {}, session)).status, 200);
@@ -43,21 +52,54 @@ test("login: a mailed code gives a session once; sign-out ends it", async () => 
   }
 });
 
-test("login: the answer does not tell if the account exists, and one mail goes out in a minute", async () => {
+test("login: the first sign-in makes the account, with the free checks and without a key", async () => {
+  const t = await boot({ freeKeyIpDays: 30 });
+  try {
+    const asked = await ask(t, "New@good.test");
+    assert.equal(t.db.keyByEmail("new@good.test"), null, "no account before the code comes back");
+    const r = await t.api("POST", "/v1/login/confirm", asked);
+    assert.equal(r.body.new_account, true);
+    const session = t.bearer(r.body.session_token);
+    assert.equal((await t.api("GET", "/v1/account", undefined, session)).body.credits, 100);
+    assert.deepEqual((await t.api("GET", "/v1/keys", undefined, session)).body.keys, []);
+    const again = await t.api("POST", "/v1/login/confirm", await ask(t, "second@good.test"));
+    assert.equal((await t.api("GET", "/v1/account", undefined, t.bearer(again.body.session_token))).body.credits, 0, "the free checks come once per IP address");
+    assert.equal((await t.api("POST", "/v1/login", { email: "x@mailinator.com" })).body.error, "disposable_domain");
+    assert.equal((await t.api("POST", "/v1/signup", { email: "new@good.test" })).body.error, "already_registered");
+  } finally {
+    await t.close();
+  }
+});
+
+test("signup by API gives no session, so a signup with the address of another person opens no dashboard", async () => {
+  const t = await boot();
+  try {
+    const r = await t.api("POST", "/v1/signup", { email: "a@good.test", session: true });
+    assert.equal(r.status, 201);
+    assert.ok(!JSON.stringify(r.body).includes("mxs_"));
+  } finally {
+    await t.close();
+  }
+});
+
+test("login: the answer does not tell if the account exists, and one code a minute goes out", async () => {
   let clock = Date.now();
   const t = await boot({}, { now: () => clock });
   try {
     await t.signup();
-    const before = t.notifier.sent.emails.length;
     const known = await t.api("POST", "/v1/login", { email: "ops@good.test" });
     const unknown = await t.api("POST", "/v1/login", { email: "who@good.test" });
     assert.equal(known.status, unknown.status);
     assert.equal(known.body.message.replace("ops@", "who@"), unknown.body.message);
-    await t.api("POST", "/v1/login", { email: "ops@good.test" });
-    assert.equal(t.notifier.sent.emails.length, before + 1);
+    for (const email of ["ops@good.test", "who@good.test"]) assert.equal((await t.api("POST", "/v1/login", { email })).status, 429);
     clock += 61_000;
-    await t.api("POST", "/v1/login", { email: "OPS@good.test" });
-    assert.equal(t.notifier.sent.emails.length, before + 2);
+    assert.equal((await t.api("POST", "/v1/login", { email: "OPS@good.test" })).status, 200);
+    for (let i = 0; i < 3; i++) {
+      clock += 61_000;
+      await t.api("POST", "/v1/login", { email: "ops@good.test" });
+    }
+    clock += 61_000;
+    assert.equal((await t.api("POST", "/v1/login", { email: "ops@good.test" })).status, 429, "five an hour from one IP address");
   } finally {
     await t.close();
   }
@@ -67,24 +109,36 @@ test("login: five wrong attempts or ten minutes end a code", async () => {
   let clock = Date.now();
   const t = await boot({}, { now: () => clock });
   try {
-    await t.signup();
-    await t.api("POST", "/v1/login", { email: "ops@good.test" });
-    const good = codeIn(t);
-    const bad = good === "000000" ? "000001" : "000000";
-    for (let i = 0; i < 5; i++) assert.equal((await t.api("POST", "/v1/login/confirm", { email: "ops@good.test", code: bad })).status, 400);
-    assert.equal((await t.api("POST", "/v1/login/confirm", { email: "ops@good.test", code: good })).status, 400, "the good code is dead too");
+    const good = await ask(t);
+    for (let i = 0; i < 5; i++) assert.equal((await t.api("POST", "/v1/login/confirm", { ...good, code: wrong(good.code) })).status, 400);
+    assert.equal((await t.api("POST", "/v1/login/confirm", good)).status, 400, "the good code is dead too");
     clock += 61_000;
-    await t.api("POST", "/v1/login", { email: "ops@good.test" });
-    const late = codeIn(t);
+    const late = await ask(t);
     clock += 11 * 60_000;
-    assert.equal((await t.api("POST", "/v1/login/confirm", { email: "ops@good.test", code: late })).status, 400);
-    for (const code of [undefined, 123456, "12345", "abcdef"]) assert.equal((await t.api("POST", "/v1/login/confirm", { email: "ops@good.test", code })).body.error, "invalid_login_code");
+    assert.equal((await t.api("POST", "/v1/login/confirm", late)).status, 400);
+    for (const code of [undefined, 123456, "12345", "abcdef"]) assert.equal((await t.api("POST", "/v1/login/confirm", { login_id: late.login_id, code })).body.error, "invalid_login_code");
   } finally {
     await t.close();
   }
 });
 
-test("a session ends after sessionDays, and a revoked account cannot use or get one", async () => {
+test("login: a stranger who asks for a code cannot use up or read the code of the owner", async () => {
+  const t = await boot({ trustProxy: true });
+  const from = (ip: string) => ({ "x-forwarded-for": ip });
+  try {
+    const own = await t.api("POST", "/v1/login", { email: "ops@good.test" }, from("10.0.0.1"));
+    const code = codeIn(t);
+    const other = await t.api("POST", "/v1/login", { email: "ops@good.test" }, from("10.0.0.2"));
+    assert.equal(other.status, 200);
+    for (let i = 0; i < 6; i++) await t.api("POST", "/v1/login/confirm", { login_id: other.body.login_id, code: wrong(codeIn(t)) }, from("10.0.0.2"));
+    assert.equal((await t.api("POST", "/v1/login/confirm", { login_id: other.body.login_id, code }, from("10.0.0.3"))).status, 400, "a code works only with its own login_id");
+    assert.equal((await t.api("POST", "/v1/login/confirm", { login_id: own.body.login_id, code }, from("10.0.0.1"))).status, 201);
+  } finally {
+    await t.close();
+  }
+});
+
+test("a session ends after sessionDays, and a revoked account cannot get one", async () => {
   let clock = Date.now();
   const t = await boot({ sessionDays: 2 }, { now: () => clock });
   try {
@@ -95,21 +149,8 @@ test("a session ends after sessionDays, and a revoked account cannot use or get 
     const session = await signIn(t);
     t.db.setRevoked("ops@good.test", true);
     assert.equal((await t.api("GET", "/v1/account", undefined, session)).status, 403);
-    const mails = t.notifier.sent.emails.length;
     clock += 61_000;
-    assert.equal((await t.api("POST", "/v1/login", { email: "ops@good.test" })).status, 200);
-    assert.equal(t.notifier.sent.emails.length, mails);
-  } finally {
-    await t.close();
-  }
-});
-
-test("signup gives a session only when the body asks for it", async () => {
-  const t = await boot();
-  try {
-    assert.equal((await t.api("POST", "/v1/signup", { email: "a@good.test" })).body.session_token, undefined);
-    const r = await t.api("POST", "/v1/signup", { email: "b@good.test", session: true });
-    assert.equal((await t.api("GET", "/v1/account", undefined, t.bearer(r.body.session_token))).body.email, "b@good.test");
+    assert.equal((await t.api("POST", "/v1/login/confirm", await ask(t))).body.error, "key_revoked");
   } finally {
     await t.close();
   }
@@ -130,11 +171,11 @@ test("keys: create, list, use, revoke; the payment link of the account stays the
     const v = await t.api("POST", "/v1/verify", { email: "x@good.test" }, second);
     assert.equal(v.body.credits_left, 99, "every key uses the one balance");
     const list = await t.api("GET", "/v1/keys", undefined, session);
-    assert.deepEqual(list.body.keys.map((k: { name: string }) => k.name).sort(), ["CI server", "Default"]);
+    assert.deepEqual(list.body.keys.map((k: { name: string }) => k.name).sort(), ["API signup", "CI server"]);
     assert.ok(!JSON.stringify(list.body).includes(made.body.api_key));
     assert.ok(list.body.keys.find((k: { name: string }) => k.name === "CI server").last_used_at);
 
-    const defaultId = list.body.keys.find((k: { name: string }) => k.name === "Default").id;
+    const defaultId = list.body.keys.find((k: { name: string }) => k.name === "API signup").id;
     assert.equal((await t.api("DELETE", `/v1/keys/${defaultId}`, undefined, second)).body.error, "sign_in_required");
     assert.equal((await t.api("DELETE", `/v1/keys/${defaultId}`, undefined, session)).status, 200);
     assert.equal((await t.api("DELETE", `/v1/keys/${defaultId}`, undefined, session)).status, 404);
@@ -251,6 +292,7 @@ test("db: a file from before the api_keys table keeps its keys, also after a rev
       INSERT INTO credit_events (key_id, delta, kind, created_at) VALUES (1, 100, 'signup', '2026-09-10T00:00:00.000Z');`);
     old.close();
     let db = openDb(file);
+    db.raw.prepare("INSERT INTO keys (key_hash, key_prefix, email, created_at) VALUES ('h2', ?, 'b@good.test', '2026-12-30T00:00:00.000Z')").run(NO_FIRST_KEY);
     const found = db.accountByApiKey("h1");
     assert.equal(found?.account.credits, 42);
     assert.equal(found?.apiKey.created_at, "2026-09-10T00:00:00.000Z");
@@ -260,6 +302,7 @@ test("db: a file from before the api_keys table keeps its keys, also after a rev
     db = openDb(file);
     assert.ok(db.accountByApiKey("h1")?.apiKey.revoked_at, "a restart does not bring a revoked key back");
     assert.equal(db.apiKeysOf(1).length, 0);
+    assert.equal(db.accountByApiKey("h2"), null, "an account from the dashboard gets no key at a restart");
     db.close();
   } finally {
     rmSync(dir, { recursive: true, force: true });
