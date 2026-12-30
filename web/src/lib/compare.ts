@@ -114,6 +114,7 @@ const FACTS: Facts[] = [
     batch: 'files with up to 1 million addresses',
     retention: '30 days for uploaded files',
     strengths: [
+      'If you check more than about 330,000 addresses, it costs less: 500,000 checks are $299 there and $450 here, and 1 million are $449 there and $900 here.',
       'It returns the credit for catch-all and unknown results by default. MX Probe charges a `hold`, and refunds only a server that it could not reach.',
       'You can upload a file with up to 1 million addresses, and the API is much faster.',
       'It has more than 40 integrations, and a daily check of new contacts in Mailchimp, HubSpot and ActiveCampaign.',
@@ -310,7 +311,7 @@ export const best: ProseText = {
       heading: 'How to choose',
       body: [
         'Do you check addresses one at a time from code or from an agent? Then a clear answer, a low minimum and an MCP server matter more than an upload page. MX Probe, Bouncer, Hunter and ZeroBounce have an MCP server.',
-        'Do you clean one large file and nothing else? Take a service with an upload. MillionVerifier takes a file of up to 1 million addresses, and it returns the credit for catch-all and unknown results. MX Probe has no upload, and at 60 checks a minute a list of 100,000 takes a little more than a day.',
+        'Do you clean one large file and nothing else? Take a service with an upload. MillionVerifier takes a file of up to 1 million addresses, and it returns the credit for catch-all and unknown results. From about 340,000 checks it also has the lowest price of the six. MX Probe has no upload, and at 60 checks a minute a list of 100,000 takes a little more than a day.',
         'Do you worry about spam traps and people who complain? ZeroBounce has a status for them, and Bouncer has a score. No service finds them all.',
         'Do you not have the addresses yet? Hunter finds and checks them in one place.',
       ],

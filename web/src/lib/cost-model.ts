@@ -1,7 +1,8 @@
 // The prices behind the cost calculator and the comparison pages.
 //
 // Every price is from the page of the vendor, read on READ_ON (the source is `priceUrl`). For each
-// service we have the smallest size, the price for 10,000 and the price for 100,000. The calculator
+// service we have the smallest size, the price for 10,000 and for 100,000, and the larger sizes
+// where the page of the vendor lists them. The calculator
 // covers a number of checks with these sizes at the lowest cost. The other services also sell
 // sizes in between, so for them the result is the most that a buyer pays, and the page says so.
 // When a price changes, change it here and move READ_ON. A stale number is worse than none.
@@ -37,7 +38,11 @@ export const PROVIDERS: Provider[] = [
     priceUrl: 'https://www.millionverifier.com/#pricing',
     sizes: [
       { checks: 10_000, usd: 39 },
+      { checks: 25_000, usd: 59 },
+      { checks: 50_000, usd: 89 },
       { checks: 100_000, usd: 149 },
+      { checks: 500_000, usd: 299 },
+      { checks: 1_000_000, usd: 449 },
     ],
     rule: 'Smallest pack 10,000. Credits never expire.',
   },
@@ -59,7 +64,10 @@ export const PROVIDERS: Provider[] = [
     sizes: [
       { checks: 5_000, usd: 38 },
       { checks: 10_000, usd: 60 },
+      { checks: 50_000, usd: 245 },
       { checks: 100_000, usd: 420 },
+      { checks: 500_000, usd: 1_350 },
+      { checks: 1_000_000, usd: 2_100 },
     ],
     rule: 'Pay as you go. Credits never expire.',
   },
