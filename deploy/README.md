@@ -64,8 +64,8 @@ Then `systemctl restart mxprobe-api`.
 1. Product "MX Probe checks", one price: 9.00 USD, one-time. Copy the price id.
 2. Webhook endpoint `https://api.mxprobe.dev/v1/stripe/webhook`, event
    `checkout.session.completed`. Copy the signing secret.
-3. The checkout pins `payment_method_types=card`: automatic methods reject a
-   USD session on a PL account.
+3. The checkout allows cards only (`allowed_payment_method_types=card`): the
+   other methods of a PL account do not take USD.
 
 ## 4. Go-live checks
 

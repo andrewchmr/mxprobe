@@ -44,6 +44,7 @@ test("createCheckoutSession: builds the form Stripe expects and returns id and u
   assert.equal(call.url, "https://api.stripe.com/v1/checkout/sessions");
   assert.equal(call.headers["authorization"], "Bearer sk");
   assert.equal(call.headers["content-type"], "application/x-www-form-urlencoded");
+  assert.equal(call.headers["stripe-version"], "2026-12-16.endive");
   assert.deepEqual(Object.fromEntries(call.body), {
     mode: "payment",
     "line_items[0][price]": "price_1",
@@ -54,7 +55,7 @@ test("createCheckoutSession: builds the form Stripe expects and returns id and u
     "metadata[packs]": "3",
     "payment_intent_data[description]": "d",
     "branding_settings[display_name]": "MX Probe",
-    "payment_method_types[0]": "card",
+    "allowed_payment_method_types[0]": "card",
     allow_promotion_codes: "true",
     customer_email: "a@b.co",
   });

@@ -4,6 +4,8 @@ import { createHmac, timingSafeEqual } from "node:crypto";
 import type { FetchLike } from "./types.ts";
 
 const STRIPE_API = "https://api.stripe.com/v1";
+/** Sent with each request, so the default version of the account does not matter. */
+const STRIPE_VERSION = "2026-12-16.endive";
 
 export class StripeError extends Error {
   readonly status: number;
@@ -56,15 +58,14 @@ export async function createCheckoutSession({ secretKey, priceId, quantity, keyI
     // The name at the top of the payment page, whatever the name of the Stripe account is.
     "branding_settings[display_name]": "MX Probe",
     // No statement_descriptor_suffix: the card line is the one of the Stripe account.
-    // Pinned on purpose: automatic payment methods reject a USD session on a
-    // non-US account (local methods are EUR/PLN only).
-    "payment_method_types[0]": "card",
+    // Cards only, on purpose: the other methods of this account are EUR/PLN only.
+    "allowed_payment_method_types[0]": "card",
     allow_promotion_codes: "true",
   });
   if (email) form.set("customer_email", email);
   const res = await fetchImpl(`${STRIPE_API}/checkout/sessions`, {
     method: "POST",
-    headers: { authorization: `Bearer ${secretKey}`, "content-type": "application/x-www-form-urlencoded" },
+    headers: { authorization: `Bearer ${secretKey}`, "content-type": "application/x-www-form-urlencoded", "stripe-version": STRIPE_VERSION },
     body: form.toString(),
   });
   const body = (await res.json().catch(() => ({}))) as StripeSessionBody;

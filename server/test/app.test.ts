@@ -294,7 +294,7 @@ test("checkout: creates a Stripe session with the key in the metadata", async ()
     assert.equal(call.body.get("client_reference_id"), null, "other products of the Stripe account read it as their own id");
     assert.equal(call.body.get("metadata[packs]"), "2");
     assert.equal(call.body.get("customer_email"), "ops@good.test");
-    assert.equal(call.body.get("payment_method_types[0]"), "card");
+    assert.equal(call.body.get("allowed_payment_method_types[0]"), "card");
     assert.equal(call.body.get("success_url"), "https://mxprobe.dev/paid");
     assert.equal(call.body.get("cancel_url"), "https://mxprobe.dev/");
     assert.equal(call.body.get("payment_intent_data[description]"), "MX Probe: 20,000 email checks");
