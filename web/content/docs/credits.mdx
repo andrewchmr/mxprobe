@@ -15,7 +15,7 @@ once. There is no subscription, and credits never expire.
 | The same address again in one call                    | 0                               |
 | Address whose mail server could not be reached        | 1, refunded in the same answer  |
 | Request that fails                                    | 0                               |
-| DNS check with the command line tool or the MCP server | 0, it runs on your machine     |
+| DNS check with the command line tool or the MCP server on your machine | 0 |
 
 Each answer of `POST /v1/verify` has `credits_used` (after the refund) and `credits_left`.
 
@@ -64,7 +64,7 @@ seconds, and a confirmation is mailed.
 Unused credits from a pack bought in the last 14 days are refunded on request to
 [hello@mxprobe.dev](mailto:hello@mxprobe.dev). Used credits are not refunded.
 
-## Rate limits
+## Rate limits [#rate-limits]
 
 | Call                        | Limit                                                          |
 | --------------------------- | -------------------------------------------------------------- |

@@ -17,6 +17,7 @@ that. Keep it on your server: a key in a web page or in an app is visible to eve
 | Way                                 | Good for                                                     |
 | ----------------------------------- | ------------------------------------------------------------ |
 | [Dashboard](/dashboard/keys)        | a person; up to 10 keys, each with a name                    |
+| Connect an app                      | Claude, ChatGPT, Cursor and other [MCP clients](/docs/mcp); the app gets its own key when you allow it |
 | `POST /v1/signup`                   | an agent or a script; one key, in the answer and by mail     |
 | `npx mxprobe signup you@company.com` | the command line tool and the MCP server; saves the key there |
 
@@ -30,7 +31,17 @@ The full key is shown once. We store only a hash of it, so we cannot show it aga
 Type your email address, and you get a code with 8 digits. The code works for 10 minutes, one time.
 There is no password. If the address has no account, the first sign-in makes one.
 
+If the page shows "Continue with Google", you can use that in place of the code. Google tells us your
+email address and that it is yours, and nothing else is kept. The account is the same one: it belongs to the
+email address.
+
 You stay signed in for up to 30 days in that browser. "Sign out" ends the session on the server.
+
+## Apps that you connected
+
+An app that you connect over [MCP](/docs/mcp) gets an API key of its own, with the name of the app. You
+see it in the list of [API keys](/dashboard/keys), with the day of its last use. To end the access of
+the app, revoke the key. It stops at once.
 
 ## Keys that you did not make
 

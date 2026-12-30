@@ -12,10 +12,15 @@ use the dashboard at https://mxprobe.dev/dashboard for keys, usage and payments.
 ```bash
 npx mxprobe check hello@example.com          # free DNS tier, local, no key
 npx mxprobe check --hosted hello@example.com # survivors go to the hosted SMTP probe
-claude mcp add mxprobe -- npx -y mxprobe mcp # the MCP server
+claude mcp add mxprobe -- npx -y mxprobe mcp # the MCP server on your machine
+claude mcp add --transport http mxprobe https://api.mxprobe.dev/mcp # the hosted one
 ```
 
-One click: [Cursor](https://cursor.com/install-mcp?name=mxprobe&config=eyJjb21tYW5kIjoibnB4IiwiYXJncyI6WyIteSIsIm14cHJvYmUiLCJtY3AiXX0%3D) · [VS Code](https://vscode.dev/redirect/mcp/install?name=mxprobe&config=%7B%22command%22%3A%22npx%22%2C%22args%22%3A%5B%22-y%22%2C%22mxprobe%22%2C%22mcp%22%5D%7D) ·
+The hosted MCP server is `https://api.mxprobe.dev/mcp` (Streamable HTTP). The client opens the browser and
+you allow the connection; there is no key to copy. It also takes an API key in `x-api-key`. Setup for each
+client: https://mxprobe.dev/docs/mcp.
+
+The local server in one click: [Cursor](https://cursor.com/install-mcp?name=mxprobe&config=eyJjb21tYW5kIjoibnB4IiwiYXJncyI6WyIteSIsIm14cHJvYmUiLCJtY3AiXX0%3D) · [VS Code](https://vscode.dev/redirect/mcp/install?name=mxprobe&config=%7B%22command%22%3A%22npx%22%2C%22args%22%3A%5B%22-y%22%2C%22mxprobe%22%2C%22mcp%22%5D%7D) ·
 [LM Studio](https://lmstudio.ai/install-mcp?name=mxprobe&config=eyJjb21tYW5kIjoibnB4IiwiYXJncyI6WyIteSIsIm14cHJvYmUiLCJtY3AiXX0%3D). In Claude Code the same server also comes as a plugin:
 `/plugin marketplace add andrewchmr/mxprobe`, then `/plugin install mxprobe@mxprobe`.
 
@@ -25,7 +30,13 @@ One click: [Cursor](https://cursor.com/install-mcp?name=mxprobe&config=eyJjb21tY
   "action": "send",
   "verdict": "OK",
   "reason": "mailbox accepted by aspmx.l.google.com",
-  "checks": { "syntax": true, "mx": "aspmx.l.google.com", "provider": "google_workspace", "smtp": "accepted", "catch_all": false }
+  "checks": {
+    "syntax": true,
+    "mx": "aspmx.l.google.com",
+    "provider": "google_workspace",
+    "smtp": "accepted",
+    "catch_all": false
+  }
 }
 ```
 
@@ -35,13 +46,13 @@ One click: [Cursor](https://cursor.com/install-mcp?name=mxprobe&config=eyJjb21tY
 
 ## Layout
 
-| Path | What |
-|---|---|
-| `packages/core` | The engine: DNS tier, SMTP probe, the verdict contract and the API's wire types. Zero dependencies. |
-| `packages/cli` | `npx mxprobe check | signup | balance | buy | mcp`. Also exports `createClient`. |
-| `server` | The hosted API: `node:http` + `node:sqlite`, Stripe Checkout, Resend, Telegram. |
-| `web` | The website: landing page, docs, API reference, status page and dashboard. Next.js, exported to static files. |
-| `deploy` | Caddyfile, systemd units, the install script and the runbook. |
+| Path            | What                                                                                                          |
+| --------------- | ------------------------------------------------------------------------------------------------------------- |
+| `packages/core` | The engine: DNS tier, SMTP probe, the verdict contract and the API's wire types. Zero dependencies.           |
+| `packages/cli`  | `npx mxprobe check                                                                                            | signup | balance | buy | mcp`. Also exports `createClient`. |
+| `server`        | The hosted API: `node:http` + `node:sqlite`, Stripe Checkout, Resend, Telegram.                               |
+| `web`           | The website: landing page, docs, API reference, status page and dashboard. Next.js, exported to static files. |
+| `deploy`        | Caddyfile, systemd units, the install script and the runbook.                                                 |
 
 ## Develop
 

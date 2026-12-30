@@ -24,6 +24,9 @@ the reverse DNS name of your IP) and `--from` change them.
 claude mcp add mxprobe -- npx -y mxprobe mcp
 ```
 
+There is also a hosted server with a sign-in in the browser, at `https://api.mxprobe.dev/mcp`:
+https://mxprobe.dev/docs/mcp.
+
 One click: [Cursor](https://cursor.com/install-mcp?name=mxprobe&config=eyJjb21tYW5kIjoibnB4IiwiYXJncyI6WyIteSIsIm14cHJvYmUiLCJtY3AiXX0%3D) · [VS Code](https://vscode.dev/redirect/mcp/install?name=mxprobe&config=%7B%22command%22%3A%22npx%22%2C%22args%22%3A%5B%22-y%22%2C%22mxprobe%22%2C%22mcp%22%5D%7D) ·
 [LM Studio](https://lmstudio.ai/install-mcp?name=mxprobe&config=eyJjb21tYW5kIjoibnB4IiwiYXJncyI6WyIteSIsIm14cHJvYmUiLCJtY3AiXX0%3D). In Claude Code, as a plugin:
 `/plugin marketplace add andrewchmr/mxprobe`, then `/plugin install mxprobe@mxprobe`.

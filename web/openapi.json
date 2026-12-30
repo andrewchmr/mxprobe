@@ -2,9 +2,9 @@
   "openapi": "3.1.0",
   "info": {
     "title": "MX Probe API",
-    "version": "0.3.0",
+    "version": "0.4.0",
     "summary": "Email verification for AI agents",
-    "description": "One call returns `send`, `hold` or `kill` for an email address, with the reason. Signup and credits happen by API too, so an agent can provision itself. A person can use the dashboard at https://mxprobe.dev/dashboard for keys, usage and payments.\n\n`action` is `send`, `hold` or `kill`; `verdict` is `OK`, `WEAK` or `DEAD`. A `hold` never becomes a `kill` on a refusal, a greylist or a catch-all. Only a 5xx that names the mailbox kills.\n\n100 checks free at signup (once per IP address and company domain), then 9 USD per 10,000, one payment, credits never expire. A 402 carries `checkout_url`, the key's payment link. Addresses are logged for 24 hours for debugging, then deleted. The probe never sends a message.",
+    "description": "One call returns `send`, `hold` or `kill` for an email address, with the reason. Signup and credits happen by API too, so an agent can provision itself. A person can use the dashboard at https://mxprobe.dev/dashboard for keys, usage and payments.\n\n`action` is `send`, `hold` or `kill`; `verdict` is `OK`, `WEAK` or `DEAD`. A `hold` never becomes a `kill` on a refusal, a greylist or a catch-all. Only a 5xx that names the mailbox kills.\n\n100 checks free at signup (once per IP address and company domain), then 9 USD per 10,000, one payment, credits never expire. A 402 carries `checkout_url`, the key's payment link. Addresses are logged for 24 hours for debugging, then deleted. The probe never sends a message.\n\nThe same checks are MCP tools at https://api.mxprobe.dev/mcp (Streamable HTTP; OAuth sign-in in the browser, or an API key). See https://mxprobe.dev/docs/mcp.",
     "termsOfService": "https://mxprobe.dev/terms",
     "contact": {
       "name": "MX Probe",

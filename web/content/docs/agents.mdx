@@ -15,8 +15,9 @@ payment link to its operator when the credits end.
    account. Then send the same call again.
 5. On `429`, wait for `retry_after_seconds`.
 
-With the [MCP server](/docs/mcp), the tools `signup`, `verify_email`, `balance` and `buy_credits` do
-the same.
+With the [hosted MCP server](/docs/mcp), a person allows the connection one time in the browser. Then
+the tools `verify_email`, `verify_batch`, `balance` and `buy_credits` do steps 2 to 4. The MCP server that
+runs on your machine also has the tool `signup` for step 1.
 
 ## Text for your agent
 

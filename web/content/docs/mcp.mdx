@@ -1,12 +1,109 @@
 ---
 title: MCP server
-description: Connect Claude, Cursor, Codex or another client, and check addresses as a tool.
+description: Connect Claude, ChatGPT, Cursor, Codex or another client, and check addresses as a tool.
 ---
 
-The MCP server is in the `mxprobe` package on npm. It runs on your machine and talks to the client on
-stdio. It needs Node 20 or newer.
+The hosted MCP server is at one address:
+
+```text
+https://api.mxprobe.dev/mcp
+```
+
+Your client opens the browser, you sign in, and you allow the connection. There is no key to copy.
+The same tools are also in a package that [runs on your machine](#on-your-machine).
 
 ## Claude Code
+
+```bash
+claude mcp add --transport http mxprobe https://api.mxprobe.dev/mcp
+```
+
+Then type `/mcp` in Claude Code, choose `mxprobe`, and allow the connection in the browser.
+
+## Claude.ai and Claude Desktop
+
+In Settings, open Connectors and add a custom connector with the address
+`https://api.mxprobe.dev/mcp`. Claude signs you in and asks you to allow the connection.
+
+## ChatGPT
+
+On the web, with a paid plan: turn on Developer mode in Settings. Then add
+`https://api.mxprobe.dev/mcp` as a custom MCP server with OAuth.
+
+## Cursor and other clients
+
+Add this to the MCP configuration of the client, for Cursor `~/.cursor/mcp.json`:
+
+```json
+{
+  "mcpServers": {
+    "mxprobe": {
+      "url": "https://api.mxprobe.dev/mcp"
+    }
+  }
+}
+```
+
+If your client cannot sign in, send an [API key](/dashboard/keys):
+
+```json
+{
+  "mcpServers": {
+    "mxprobe": {
+      "url": "https://api.mxprobe.dev/mcp",
+      "headers": { "x-api-key": "<your key>" }
+    }
+  }
+}
+```
+
+## Codex
+
+```bash
+codex mcp add mxprobe --url https://api.mxprobe.dev/mcp
+codex mcp login mxprobe
+```
+
+Or with a key, in `~/.codex/config.toml`:
+
+```toml
+[mcp_servers.mxprobe]
+url = "https://api.mxprobe.dev/mcp"
+http_headers = { "x-api-key" = "<your key>" }
+```
+
+## Tools
+
+| Tool           | Input    | Does                                                      | Credits       |
+| -------------- | -------- | --------------------------------------------------------- | ------------- |
+| `verify_email` | `email`  | checks one address                                        | 1             |
+| `verify_batch` | `emails` | checks up to 100 addresses                                | 1 per address |
+| `balance`      | none     | the credits that are left                                 | 0             |
+| `buy_credits`  | `packs?` | gives a payment link for a person; it does not pay        | 0             |
+
+The tools use the credits and the limits of your account: 60 checks a minute. A check whose mail
+server could not be reached is refunded, as in the API.
+
+## What you allow
+
+The page in the browser shows the name of the app, the address that gets the access, and your account.
+The name comes from the app, so look at the address. Continue only if you started the connection
+yourself.
+
+The app gets its own API key. The key has the name of the app, and you see it in
+[API keys](/dashboard/keys). It can check addresses, see the balance and make a payment link. It cannot
+sign in to the dashboard, make other keys or pay. It has no end date: revoke it when you do not use the
+app any more. If you connect the same app again, the new key replaces the old one.
+
+For the people who write a client: the server speaks Streamable HTTP without sessions. The sign-in is
+OAuth 2.1 with PKCE and dynamic client registration, and
+[/.well-known/oauth-protected-resource](https://api.mxprobe.dev/.well-known/oauth-protected-resource)
+describes it.
+
+## On your machine [#on-your-machine]
+
+The `mxprobe` package on npm has an MCP server that runs on your machine and talks to the client on
+stdio. It needs Node 20 or newer. Use it for the free DNS check, which needs no key and no account.
 
 ```bash
 claude mcp add mxprobe -- npx -y mxprobe mcp
@@ -19,9 +116,7 @@ Or as a plugin, in Claude Code:
 /plugin install mxprobe@mxprobe
 ```
 
-## Cursor and other clients
-
-Add this to the MCP configuration of the client:
+For other clients:
 
 ```json
 {
@@ -35,41 +130,21 @@ Add this to the MCP configuration of the client:
 }
 ```
 
-## Codex
+Without a key, the two verify tools do the free DNS check. With a key they also ask the mail server
+about the mailbox, for 1 credit each. The server looks for the key in `MXPROBE_API_KEY`, and then in the
+file that `npx mxprobe signup` writes.
 
-In `~/.codex/config.toml`:
+This server has the tools of the hosted server, with these differences:
 
-```toml
-[mcp_servers.mxprobe]
-command = "npx"
-args = ["-y", "mxprobe", "mcp"]
-env = { MXPROBE_API_KEY = "<your key>" }
-```
-
-## With and without a key
-
-Without a key, the two verify tools do the free DNS check on your machine. With a key they also ask
-the mail server about the mailbox, for 1 credit each. The server looks for the key in
-`MXPROBE_API_KEY`, and then in the file that `npx mxprobe signup` writes. The tool `signup` writes the
-same file, so an agent can start with no key and get one itself.
-
-## Tools
-
-| Tool           | Input                       | Does                                                                      |
-| -------------- | --------------------------- | ------------------------------------------------------------------------- |
-| `verify_email` | `email`, `hosted?`          | checks one address                                                        |
-| `verify_batch` | `emails`, `hosted?`         | checks a list; dead domains cost nothing                                  |
-| `signup`       | `email`                     | makes a key, saves it on the machine, and mails it to the address         |
-| `balance`      | none                        | the credits that are left                                                 |
-| `buy_credits`  | `packs?`                    | gives a payment link for a person; it does not pay                        |
-
-Set `hosted` to `false` to use only the free DNS check.
-
-`verify_batch` takes up to 500 addresses for the DNS check. For the mailbox check, send not more than
-100 in one call, and then wait: the limit is 60 checks a minute.
+- `verify_email` and `verify_batch` have the input `hosted?`. Set it to `false` to use only the free DNS
+  check.
+- `verify_batch` takes up to 500 addresses for the DNS check. For the mailbox check, send not more than
+  100 in one call, and then wait: the limit is 60 checks a minute. Dead domains cost nothing.
+- `signup` makes a key from an email address, saves it on the machine, and mails it to the address. So an
+  agent can start with no key and get one itself.
 
 If the credits end during a batch, you still get each result. `out_of_credits` says how many addresses
 were not probed, and has the payment link.
 
-The server is in the MCP registry as `dev.mxprobe/mxprobe`. The dashboard has the same setup lines at
+The package is in the MCP registry as `dev.mxprobe/mxprobe`. The dashboard has the same setup lines at
 [MCP](/dashboard/mcp).

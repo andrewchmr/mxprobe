@@ -44,4 +44,10 @@ the reason. Without a key the tools run the DNS tier on this machine.
 SMTP, and a DNS kill stays local. You can also put the key in the `env` block
 above as `MXPROBE_API_KEY`.
 
+## The hosted server (no install)
+
+A client that speaks Streamable HTTP can use `https://api.mxprobe.dev/mcp`. It signs in with OAuth in the
+browser of the operator, or it sends an API key in the header `x-api-key`. It has `verify_email`,
+`verify_batch` (up to 100 addresses), `balance` and `buy_credits`.
+
 Docs: https://mxprobe.dev. For agents: https://mxprobe.dev/llms.txt.
