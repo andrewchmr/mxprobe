@@ -27,6 +27,15 @@ first sign-in makes the account. Only a session can call `POST /v1/logout`,
 key gets `403 sign_in_required`. So a key that leaks can spend credits, but it
 cannot make or revoke keys.
 
+Sign in with Google: `GET /v1/login/options` says if it is on (it is on when `GOOGLE_CLIENT_ID` and
+`GOOGLE_CLIENT_SECRET` are set), `GET /v1/login/google` sends the browser to Google, and
+`POST /v1/login/google` trades the ticket of the return for a session.
+
+The hosted MCP server is `POST /mcp` (Streamable HTTP, no sessions). It takes an API key, also the one that
+the OAuth sign-in gives: `POST /oauth/register`, the consent page of the website
+(`GET /v1/oauth/request`, `POST /v1/oauth/authorize`), `POST /oauth/token` and `POST /oauth/revoke`. An access
+token is an ordinary API key with the name of the app, so the dashboard shows it and can revoke it.
+
 A key from `POST /v1/signup` belongs to an address that nobody proved. When the
 owner of the address signs in, the dashboard asks if the key is theirs. Until they
 answer, that key cannot buy credits (`409 unconfirmed_key`).

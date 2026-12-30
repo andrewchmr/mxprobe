@@ -49,11 +49,15 @@ ${pages.join('\n')}
 `;
 }
 
+/** The text of a page. The mark of a fixed anchor, "## Rate limits [#rate-limits]", is for the site. */
+const markdown = async (page: { data: { getText(type: 'processed'): Promise<string> } }) =>
+  (await page.data.getText('processed')).replace(/^(#+ .*?) \[#[\w-]+\]$/gm, '$1');
+
 /** One docs page as Markdown. */
 export async function pageMarkdown(slug: string[] | undefined): Promise<string | null> {
   const page = source.getPage(slug, 'en');
   if (!page) return null;
-  const body = await page.data.getText('processed');
+  const body = await markdown(page);
   return `# ${page.data.title}\n\n${page.data.description ? `> ${page.data.description}\n\n` : ''}${body.trim()}\n`;
 }
 
@@ -61,7 +65,7 @@ export async function pageMarkdown(slug: string[] | undefined): Promise<string |
 export async function llmsFull(): Promise<string> {
   const parts: string[] = [llmsIntro];
   for (const p of orderedPages('en')) {
-    const body = await p.data.getText('processed');
+    const body = await markdown(p);
     parts.push(`\n---\n\n# ${p.data.title}\n\nSource: ${SITE}${p.url}\n\n${body.trim()}\n`);
   }
   return parts.join('\n');

@@ -96,7 +96,7 @@ export function Consent() {
     try {
       const out = await api<{ redirect: string }>('POST', '/v1/oauth/authorize', {
         allow,
-        ...body,
+        ...asked.current,
       });
       track(allow ? 'connect_allowed' : 'connect_cancelled');
       connectRequest.clear();
@@ -140,7 +140,7 @@ export function Consent() {
           <Rich
             text={sent}
             lang={lang}
-            values={{ to: <strong className="break-all">{r.sent_to}</strong> }}
+            values={{ to: <strong className="wrap-anywhere">{r.sent_to}</strong> }}
           />
         </p>
         {r.too_many_keys ? (
