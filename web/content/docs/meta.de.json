@@ -1,0 +1,16 @@
+{
+  "title": "Dokumentation",
+  "pages": [
+    "index",
+    "authentication",
+    "credits",
+    "verdicts",
+    "checks",
+    "batch",
+    "mcp",
+    "agents",
+    "cli",
+    "errors",
+    "versioning"
+  ]
+}

@@ -36,7 +36,8 @@ export function Legal({ lang, name }: { lang: Locale; name: 'terms' | 'privacy' 
   return (
     <SitePage lang={lang} path={`/${name}`}>
       <article className="site-prose site-prose-neutral max-w-none py-10 site-prose-headings:tracking-tight">
-        <h1>{t.title}</h1>
+        {/* "Datenschutzerklärung" is wider than a phone. */}
+        <h1 className="wrap-break-word max-sm:hyphens-auto">{t.title}</h1>
         <p className="text-sm text-neutral-500">
           {fill(t.intro, { date: formatters(lang).date(UPDATED[name]) })}
         </p>

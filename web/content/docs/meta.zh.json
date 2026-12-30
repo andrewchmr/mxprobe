@@ -1,0 +1,16 @@
+{
+  "title": "文档",
+  "pages": [
+    "index",
+    "authentication",
+    "credits",
+    "verdicts",
+    "checks",
+    "batch",
+    "mcp",
+    "agents",
+    "cli",
+    "errors",
+    "versioning"
+  ]
+}
