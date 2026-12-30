@@ -54,7 +54,6 @@ test("createCheckoutSession: builds the form Stripe expects and returns id and u
     "metadata[packs]": "3",
     "payment_intent_data[description]": "d",
     "branding_settings[display_name]": "MX Probe",
-    "payment_intent_data[statement_descriptor_suffix]": "MXPROBE",
     "payment_method_types[0]": "card",
     allow_promotion_codes: "true",
     customer_email: "a@b.co",

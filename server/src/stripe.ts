@@ -55,8 +55,7 @@ export async function createCheckoutSession({ secretKey, priceId, quantity, keyI
     "payment_intent_data[description]": description,
     // The name at the top of the payment page, whatever the name of the Stripe account is.
     "branding_settings[display_name]": "MX Probe",
-    // The card line is the prefix of the Stripe account, then this.
-    "payment_intent_data[statement_descriptor_suffix]": "MXPROBE",
+    // No statement_descriptor_suffix: the card line is the one of the Stripe account.
     // Pinned on purpose: automatic payment methods reject a USD session on a
     // non-US account (local methods are EUR/PLN only).
     "payment_method_types[0]": "card",
