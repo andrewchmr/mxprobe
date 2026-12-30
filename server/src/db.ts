@@ -85,7 +85,10 @@ CREATE TABLE IF NOT EXISTS api_keys (
   name TEXT NOT NULL,
   created_at TEXT NOT NULL DEFAULT (${NOW}),
   last_used_at TEXT,
-  revoked_at TEXT
+  revoked_at TEXT,
+  -- 1 for a key of a signup by API: nobody has proved the mailbox at that time,
+  -- so the owner says in the dashboard to keep it or to revoke it.
+  unconfirmed INTEGER NOT NULL DEFAULT 0
 );
 CREATE INDEX IF NOT EXISTS api_keys_account ON api_keys(account_id);
 -- A sign-in that waits for its mailed code. The browser that asked holds the id
@@ -106,6 +109,7 @@ CREATE TABLE IF NOT EXISTS sessions (
   id INTEGER PRIMARY KEY,
   account_id INTEGER NOT NULL REFERENCES keys(id),
   token_hash TEXT NOT NULL UNIQUE,
+  ip TEXT NOT NULL,
   created_at TEXT NOT NULL,
   expires_at TEXT NOT NULL
 );
@@ -168,6 +172,8 @@ export interface ApiKeyRow {
   created_at: string;
   last_used_at: string | null;
   revoked_at: string | null;
+  /** 1 until the owner keeps a key that a signup by API made. */
+  unconfirmed: number;
 }
 
 /** The name of the key that a signup by API gives. */
@@ -289,6 +295,8 @@ export interface Db {
   addApiKey(accountId: number, key: { name: string; keyHash: string; keyPrefix: string }, max: number): ApiKeyRow | null;
   /** False when the account has no such key that works. */
   revokeApiKey(accountId: number, id: number): boolean;
+  /** False when the account has no such key that works. */
+  confirmApiKey(accountId: number, id: number): boolean;
   touchApiKey(id: number): void;
   addLoginCode(row: { idHash: string; email: string; ip: string; codeHash: string; atIso: string }): void;
   loginCode(idHash: string): LoginCodeRow | null;
@@ -300,7 +308,9 @@ export interface Db {
   useLoginCode(idHash: string): boolean;
   /** Delete the codes asked for before the ISO timestamp. */
   pruneLoginCodes(beforeIso: string): number;
-  createSession(accountId: number, tokenHash: string, atIso: string, expiresIso: string): void;
+  createSession(accountId: number, tokenHash: string, ip: string, atIso: string, expiresIso: string): void;
+  /** True when this address has a sign-in of the account that has not ended. */
+  hasSessionFrom(email: string, ip: string): boolean;
   sessionByHash(tokenHash: string): SessionRow | null;
   deleteSession(id: number): void;
   /** Delete the sessions that ended before the ISO timestamp. */
@@ -349,16 +359,17 @@ export function openDb(path = ":memory:"): Db {
   if (!eventColumns.has("currency")) db.exec("ALTER TABLE credit_events ADD COLUMN currency TEXT");
   db.exec("CREATE INDEX IF NOT EXISTS credit_events_key ON credit_events(key_id)");
   // Accounts from before the api_keys table: their one key moves in. A key that is there stays as it is.
-  db.exec(`INSERT OR IGNORE INTO api_keys (account_id, key_hash, key_prefix, name, created_at, last_used_at)
-    SELECT id, key_hash, key_prefix, '${SIGNUP_KEY_NAME}', created_at, last_used_at FROM keys WHERE key_prefix <> '${NO_FIRST_KEY}'`);
+  db.exec(`INSERT OR IGNORE INTO api_keys (account_id, key_hash, key_prefix, name, created_at, last_used_at, unconfirmed)
+    SELECT id, key_hash, key_prefix, '${SIGNUP_KEY_NAME}', created_at, last_used_at, 1 FROM keys WHERE key_prefix <> '${NO_FIRST_KEY}'`);
 
   const q = {
     insertKey: db.prepare("INSERT INTO keys (key_hash, key_prefix, email, credits, signup_ip) VALUES (?, ?, ?, ?, ?)"),
     keyById: db.prepare("SELECT * FROM keys WHERE id = ?"),
-    apiKeyByHash: db.prepare("SELECT id, account_id, key_prefix, name, created_at, last_used_at, revoked_at FROM api_keys WHERE key_hash = ?"),
-    apiKeyById: db.prepare("SELECT id, account_id, key_prefix, name, created_at, last_used_at, revoked_at FROM api_keys WHERE id = ?"),
-    apiKeysOf: db.prepare("SELECT id, account_id, key_prefix, name, created_at, last_used_at, revoked_at FROM api_keys WHERE account_id = ? AND revoked_at IS NULL ORDER BY created_at DESC, id DESC"),
-    insertApiKey: db.prepare("INSERT INTO api_keys (account_id, key_hash, key_prefix, name) VALUES (?, ?, ?, ?)"),
+    apiKeyByHash: db.prepare("SELECT id, account_id, key_prefix, name, created_at, last_used_at, revoked_at, unconfirmed FROM api_keys WHERE key_hash = ?"),
+    apiKeyById: db.prepare("SELECT id, account_id, key_prefix, name, created_at, last_used_at, revoked_at, unconfirmed FROM api_keys WHERE id = ?"),
+    apiKeysOf: db.prepare("SELECT id, account_id, key_prefix, name, created_at, last_used_at, revoked_at, unconfirmed FROM api_keys WHERE account_id = ? AND revoked_at IS NULL ORDER BY created_at DESC, id DESC"),
+    insertApiKey: db.prepare("INSERT INTO api_keys (account_id, key_hash, key_prefix, name, unconfirmed) VALUES (?, ?, ?, ?, ?)"),
+    confirmApiKey: db.prepare("UPDATE api_keys SET unconfirmed = 0 WHERE id = ? AND account_id = ? AND revoked_at IS NULL"),
     revokeApiKey: db.prepare(`UPDATE api_keys SET revoked_at = ${NOW} WHERE id = ? AND account_id = ? AND revoked_at IS NULL`),
     touchApiKey: db.prepare(`UPDATE api_keys SET last_used_at = ${NOW} WHERE id = ?`),
     addLoginCode: db.prepare("INSERT INTO login_codes (id_hash, email, ip, code_hash, created_at) VALUES (?, ?, ?, ?, ?)"),
@@ -367,7 +378,8 @@ export function openDb(path = ":memory:"): Db {
     countLoginAttempt: db.prepare("UPDATE login_codes SET attempts = attempts + 1 WHERE id_hash = ? AND attempts < ?"),
     useLoginCode: db.prepare("UPDATE login_codes SET used = 1 WHERE id_hash = ? AND used = 0"),
     pruneLoginCodes: db.prepare("DELETE FROM login_codes WHERE created_at < ?"),
-    createSession: db.prepare("INSERT INTO sessions (account_id, token_hash, created_at, expires_at) VALUES (?, ?, ?, ?)"),
+    createSession: db.prepare("INSERT INTO sessions (account_id, token_hash, ip, created_at, expires_at) VALUES (?, ?, ?, ?, ?)"),
+    sessionFrom: db.prepare("SELECT COUNT(*) AS n FROM sessions s JOIN keys k ON k.id = s.account_id WHERE k.email = ? AND s.ip = ?"),
     sessionByHash: db.prepare("SELECT id, account_id, created_at, expires_at FROM sessions WHERE token_hash = ?"),
     deleteSession: db.prepare("DELETE FROM sessions WHERE id = ?"),
     pruneSessions: db.prepare("DELETE FROM sessions WHERE expires_at < ?"),
@@ -430,7 +442,7 @@ export function openDb(path = ":memory:"): Db {
     createKey({ email, keyHash, keyPrefix, credits, ip }) {
       return transaction("BEGIN IMMEDIATE", () => {
         const { lastInsertRowid } = q.insertKey.run(keyHash, keyPrefix, email, credits, ip ?? null);
-        if (keyPrefix !== NO_FIRST_KEY) q.insertApiKey.run(lastInsertRowid, keyHash, keyPrefix, SIGNUP_KEY_NAME);
+        if (keyPrefix !== NO_FIRST_KEY) q.insertApiKey.run(lastInsertRowid, keyHash, keyPrefix, SIGNUP_KEY_NAME, 1);
         q.creditEvent.run(lastInsertRowid, credits, "signup", null, null, null);
         return keyRow(lastInsertRowid);
       });
@@ -462,10 +474,11 @@ export function openDb(path = ":memory:"): Db {
     addApiKey(accountId, { name, keyHash, keyPrefix }, max) {
       return transaction("BEGIN IMMEDIATE", () => {
         if (q.apiKeysOf.all(accountId).length >= max) return null;
-        const { lastInsertRowid } = q.insertApiKey.run(accountId, keyHash, keyPrefix, name);
+        const { lastInsertRowid } = q.insertApiKey.run(accountId, keyHash, keyPrefix, name, 0);
         return plain<ApiKeyRow>(q.apiKeyById.get(lastInsertRowid));
       });
     },
+    confirmApiKey: (accountId, id) => Number(q.confirmApiKey.run(id, accountId).changes) === 1,
     revokeApiKey: (accountId, id) => Number(q.revokeApiKey.run(id, accountId).changes) === 1,
     touchApiKey: (id) => void q.touchApiKey.run(id),
 
@@ -475,7 +488,8 @@ export function openDb(path = ":memory:"): Db {
     countLoginAttempt: (idHash, max) => Number(q.countLoginAttempt.run(idHash, max).changes) === 1,
     useLoginCode: (idHash) => Number(q.useLoginCode.run(idHash).changes) === 1,
     pruneLoginCodes: (beforeIso) => Number(q.pruneLoginCodes.run(beforeIso).changes),
-    createSession: (accountId, tokenHash, atIso, expiresIso) => void q.createSession.run(accountId, tokenHash, atIso, expiresIso),
+    createSession: (accountId, tokenHash, ip, atIso, expiresIso) => void q.createSession.run(accountId, tokenHash, ip, atIso, expiresIso),
+    hasSessionFrom: (email, ip) => count(q.sessionFrom.get(email, ip)) > 0,
     sessionByHash: (tokenHash) => plain<SessionRow>(q.sessionByHash.get(tokenHash)),
     deleteSession: (id) => void q.deleteSession.run(id),
     pruneSessions: (beforeIso) => Number(q.pruneSessions.run(beforeIso).changes),

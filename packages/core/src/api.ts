@@ -84,6 +84,8 @@ export interface ApiKeyView {
   prefix: string;
   created_at: string;
   last_used_at: string | null;
+  /** True for a key of a signup by API that the owner has not kept or revoked yet. */
+  unconfirmed: boolean;
 }
 
 export interface KeysResponse {

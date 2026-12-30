@@ -189,6 +189,46 @@ test("keys: create, list, use, revoke; the payment link of the account stays the
   }
 });
 
+test("keys: the owner keeps or revokes the key of a signup by API before the first payment", async () => {
+  const t = await boot();
+  try {
+    const stranger = await t.signup("owner@good.test");
+    const session = await signIn(t, "owner@good.test");
+    const key = (await t.api("GET", "/v1/keys", undefined, session)).body.keys[0];
+    assert.equal(key.unconfirmed, true);
+    assert.equal((await t.api("POST", "/v1/credits/checkout", {}, session)).body.error, "unconfirmed_key");
+    assert.equal((await t.api("GET", "/v1/balance", undefined, stranger.headers)).status, 200, "the key works until the owner decides");
+    assert.equal((await t.api("POST", `/v1/keys/${key.id}/confirm`, {}, stranger.headers)).body.error, "sign_in_required", "a key cannot keep itself");
+    assert.equal((await t.api("POST", `/v1/keys/${key.id}/confirm`, {}, session)).status, 200);
+    assert.equal((await t.api("POST", "/v1/credits/checkout", {}, session)).status, 200);
+    const made = await t.api("POST", "/v1/keys", { name: "mine" }, session);
+    assert.equal(made.body.key.unconfirmed, false);
+  } finally {
+    await t.close();
+  }
+});
+
+test("login: a flood from many addresses does not stop the owner, and an IPv6 /64 is one address", async () => {
+  let clock = Date.now();
+  const t = await boot({ trustProxy: true }, { now: () => clock });
+  const from = (ip: string) => ({ "x-forwarded-for": ip });
+  const login = (ip: string) => t.api("POST", "/v1/login", { email: "ops@good.test" }, from(ip));
+  try {
+    const first = await login("10.0.0.1");
+    assert.equal((await t.api("POST", "/v1/login/confirm", { login_id: first.body.login_id, code: codeIn(t) }, from("10.0.0.1"))).status, 201);
+    clock += 61_000;
+    for (let i = 0; i < 30; i++) await login(`10.1.0.${i}`);
+    assert.equal((await login("10.2.0.1")).status, 429);
+    assert.equal((await login("10.0.0.1")).status, 200);
+    clock += 3_700_000;
+    assert.equal((await login("2001:db8:1:2::1")).status, 200);
+    assert.equal((await login("2001:db8:1:2:ffff::9")).status, 429);
+    assert.equal((await login("2001:db8:1:3::1")).status, 200);
+  } finally {
+    await t.close();
+  }
+});
+
 test("keys: an account sees only its own keys and has at most MAX_KEYS", async () => {
   const t = await boot();
   try {

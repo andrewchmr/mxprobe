@@ -4,6 +4,7 @@
 import { createHash, randomBytes, randomInt, timingSafeEqual } from "node:crypto";
 import type { IncomingMessage, ServerResponse } from "node:http";
 import { createRequire } from "node:module";
+import { isIPv6 } from "node:net";
 import { parseAddress, checkDomain, errorMessage, summarize, type AccountResponse, type ApiErrorBody, type ApiKeyView, type BalanceResponse, type CheckoutResponse, type CreditsHistoryResponse, type KeysResponse, type LoginResponse, type NewKeyResponse, type Resolver, type SessionResponse, type SignupResponse, type UsageResponse, type Verifier, type VerifyResponse } from "mxprobe-core";
 import { createBuckets } from "./ratelimit.ts";
 import { isDisposableDomain } from "./disposable.ts";
@@ -43,6 +44,15 @@ export class HttpError extends Error {
     this.status = status;
     this.body = { error, message, ...extra };
   }
+}
+
+/** The first four groups of an IPv6 address: "2001:db8::1" -> "2001:db8:0:0". */
+export function ipv6Network(ip: string): string {
+  const [head = "", tail] = ip.toLowerCase().split("%")[0]!.split("::");
+  const left = head ? head.split(":") : [];
+  const right = tail ? tail.split(":") : [];
+  const zeros = tail === undefined ? 0 : Math.max(0, 8 - left.length - right.length);
+  return [...left, ...Array<string>(zeros).fill("0"), ...right].slice(0, 4).map((g) => g.replace(/^0+(?=.)/, "")).join(":");
 }
 
 export function hashKey(key: string): string {
@@ -161,13 +171,11 @@ export function createApp({ db, verifier, notifier, config, fetchImpl = fetch, l
 
   // ------------------------------------------------------------ helpers
 
+  /** The address of the caller. An IPv6 client gets a whole /64, so that network counts as one address. */
   function clientIp(req: IncomingMessage): string {
-    if (cfg.trustProxy) {
-      const xff = req.headers["x-forwarded-for"];
-      const first = String(xff ?? "").split(",")[0]?.trim();
-      if (first) return first;
-    }
-    return req.socket?.remoteAddress ?? "unknown";
+    const xff = cfg.trustProxy ? String(req.headers["x-forwarded-for"] ?? "").split(",")[0]?.trim() : "";
+    const ip = xff || req.socket?.remoteAddress || "unknown";
+    return isIPv6(ip) && !ip.toLowerCase().startsWith("::ffff:") ? `${ipv6Network(ip)}::/64` : ip;
   }
 
   function readBody(req: IncomingMessage): Promise<string> {
@@ -410,7 +418,11 @@ export function createApp({ db, verifier, notifier, config, fetchImpl = fetch, l
   }
 
   async function checkout(req: IncomingMessage): Promise<Reply> {
-    const k = authenticate(req);
+    const { account: k, sessionId } = credential(req);
+    // Anyone can sign up by API with the address of another person. The owner must not pay for credits that such a key can spend.
+    if (sessionId !== null && db.apiKeysOf(k.id).some((key) => key.unconfirmed)) {
+      throw new HttpError(409, "unconfirmed_key", `An API key was made for this address before the first sign-in. Keep it or revoke it first: ${cfg.siteUrl}/dashboard/keys.`);
+    }
     const body = await readJson(req);
     const packs = packsOf(body["packs"]);
     const session = await startCheckout(k, packs);
@@ -497,8 +509,10 @@ export function createApp({ db, verifier, notifier, config, fetchImpl = fetch, l
     db.pruneLoginCodes(new Date(now() - 24 * 3600 * 1000).toISOString());
     const recent = db.loginCodesFor(email, new Date(now() - 3600 * 1000).toISOString());
     const mine = recent.filter((r) => r.ip === ip);
+    // The ceiling stops a flood of mail from many addresses. It does not stop the owner: an address that is signed in has its own allowance.
+    const crowded = recent.length >= LOGIN_MAILS && !db.hasSessionFrom(email, ip);
     const gapMs = mine[0] ? LOGIN_MAIL_GAP_MS - (now() - Date.parse(mine[0].created_at)) : 0;
-    const waitSec = gapMs > 0 ? Math.ceil(gapMs / 1000) : mine.length >= LOGIN_MAILS_PER_IP || recent.length >= LOGIN_MAILS ? 3600 : 0;
+    const waitSec = gapMs > 0 ? Math.ceil(gapMs / 1000) : mine.length >= LOGIN_MAILS_PER_IP || crowded ? 3600 : 0;
     if (waitSec > 0) throw new HttpError(429, "rate_limited", `A code was mailed to ${email} already. Use that one, or ask again in ${waitSec === 3600 ? "an hour" : `${waitSec} seconds`}.`, { retry_after_seconds: waitSec });
 
     const loginId = `mxl_${randomBytes(16).toString("hex")}`;
@@ -531,7 +545,7 @@ export function createApp({ db, verifier, notifier, config, fetchImpl = fetch, l
     if (!db.useLoginCode(idHash)) throw refused();
     const account = known ?? newAccount(row.email, ip);
     log.info(`[login] account ${account.id}${known ? "" : " new"}`);
-    return [201, newSession(account, !known)];
+    return [201, newSession(account, ip, !known)];
   }
 
   /** An account from the dashboard. It has no API key yet: the person makes one there. */
@@ -544,11 +558,11 @@ export function createApp({ db, verifier, notifier, config, fetchImpl = fetch, l
     return row;
   }
 
-  function newSession(account: KeyRow, isNew: boolean): SessionResponse {
+  function newSession(account: KeyRow, ip: string, isNew: boolean): SessionResponse {
     const token = `mxs_${randomBytes(24).toString("hex")}`;
     const expiresAt = new Date(now() + cfg.sessionDays * 86_400_000).toISOString();
     db.pruneSessions(iso());
-    db.createSession(account.id, hashKey(token), iso(), expiresAt);
+    db.createSession(account.id, hashKey(token), ip, iso(), expiresAt);
     return { session_token: token, expires_at: expiresAt, new_account: isNew };
   }
 
@@ -572,7 +586,7 @@ export function createApp({ db, verifier, notifier, config, fetchImpl = fetch, l
     return [200, res];
   }
 
-  const keyView = (k: ApiKeyRow): ApiKeyView => ({ id: k.id, name: k.name, prefix: k.key_prefix, created_at: k.created_at, last_used_at: k.last_used_at });
+  const keyView = (k: ApiKeyRow): ApiKeyView => ({ id: k.id, name: k.name, prefix: k.key_prefix, created_at: k.created_at, last_used_at: k.last_used_at, unconfirmed: k.unconfirmed === 1 });
 
   function listKeys(req: IncomingMessage): Reply {
     const res: KeysResponse = { keys: db.apiKeysOf(owner(req).account.id).map(keyView), max: MAX_KEYS };
@@ -589,6 +603,14 @@ export function createApp({ db, verifier, notifier, config, fetchImpl = fetch, l
     log.info(`[keys] ${account.key_prefix} made ${prefix}`);
     const res: NewKeyResponse = { api_key: key, key: keyView(row) };
     return [201, res];
+  }
+
+  /** The owner keeps a key that a signup by API made. */
+  function confirmKey(req: IncomingMessage, id: number): Reply {
+    const { account } = owner(req);
+    if (!db.confirmApiKey(account.id, id)) throw new HttpError(404, "unknown_key", "This account has no such key");
+    log.info(`[keys] ${account.key_prefix} keeps key ${id}`);
+    return [200, { confirmed: id }];
   }
 
   function revokeKey(req: IncomingMessage, id: number): Reply {
@@ -711,10 +733,12 @@ export function createApp({ db, verifier, notifier, config, fetchImpl = fetch, l
     try {
       const route = routes[`${method} ${path}`];
       const buyPath = method === "GET" ? path.match(/^\/v1\/buy\/([^/]+)$/)?.[1] : undefined;
+      const confirmPath = method === "POST" ? path.match(/^\/v1\/keys\/(\d{1,15})\/confirm$/)?.[1] : undefined;
       const keyPath = method === "DELETE" ? path.match(/^\/v1\/keys\/(\d{1,15})$/)?.[1] : undefined;
       let extra: Record<string, string> | undefined;
       if (route) [status, body, extra] = await route(req);
       else if (buyPath) [status, body, extra] = await buy(req, buyPath, url);
+      else if (confirmPath) [status, body, extra] = confirmKey(req, Number(confirmPath));
       else if (keyPath) [status, body, extra] = revokeKey(req, Number(keyPath));
       else if (method === "GET" && path === "/v1/usage") [status, body, extra] = usage(req, url);
       else throw new HttpError(404, "not_found", `No route ${method} ${path}. GET / lists the endpoints.`);
