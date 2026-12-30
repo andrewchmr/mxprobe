@@ -1,10 +1,8 @@
 import type { Metadata } from 'next';
-import Link from 'next/link';
 import { highlight } from 'fumadocs-core/highlight';
-import { Plug } from 'lucide-react';
-import { KEY_PLACEHOLDER, SETUP_TABS } from '@/lib/mcp-setup';
-import { PageHeader } from '../page-header';
-import { SetupPanel, type Blocks } from './setup-panel';
+import { SETUP_TABS } from '@/lib/mcp-setup';
+import { McpView } from './mcp-view';
+import type { Blocks } from './setup-panel';
 
 export const metadata: Metadata = { title: 'MCP' };
 
@@ -21,46 +19,10 @@ const shiki = {
   },
 } as const;
 
-const link = 'font-medium text-foreground underline underline-offset-4 hover:no-underline';
-
 export default async function Mcp() {
   // Highlighting happens at build time, so the tab strip receives finished nodes and the browser
   // gets no highlighter.
-  const blocks = await highlightAll();
-
-  return (
-    <>
-      <PageHeader
-        icon={Plug}
-        title="MCP"
-        note="Give email verification to your agent in one line"
-      />
-
-      <SetupPanel blocks={blocks} />
-
-      <div className="mt-6 space-y-2 text-sm text-muted-foreground">
-        <p>
-          Where a block shows <code className="font-mono text-[13px]">{KEY_PLACEHOLDER}</code>, put{' '}
-          <Link href="/dashboard/keys" className={link}>
-            an API key
-          </Link>
-          . Make one key for each agent, so that you can revoke one alone. Without a key, the server
-          does the free DNS check only.
-        </p>
-        <p>
-          The server runs on your machine and calls api.mxprobe.dev. The{' '}
-          <Link href="/docs/mcp" target="_blank" rel="noreferrer" className={link}>
-            MCP docs
-          </Link>{' '}
-          list each tool, and{' '}
-          <a href="/llms.txt" target="_blank" rel="noreferrer" className={link}>
-            llms.txt
-          </a>{' '}
-          has the API on one page for an agent.
-        </p>
-      </div>
-    </>
-  );
+  return <McpView blocks={await highlightAll()} />;
 }
 
 /** Every command in SETUP_TABS, highlighted, keyed as the panel looks them up. */

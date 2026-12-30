@@ -6,26 +6,19 @@
 import Link from 'next/link';
 import { STATE_DOT, useStatus } from '@/hooks/use-status';
 
-const WORDS = {
-  operational: 'All services are online',
-  degraded: 'Some services are degraded',
-  outage: 'Service outage',
-} as const;
-
 const RING = {
   operational: 'ring-emerald-500/20',
   degraded: 'ring-amber-500/20',
   outage: 'ring-red-500/20',
 } as const;
 
-export function FooterStatus() {
+type State = keyof typeof RING;
+
+export function FooterStatus({ href, words }: { href: string; words: Record<State, string> }) {
   const state = useStatus()?.state ?? 'unknown';
   if (state === 'unknown') return null;
   return (
-    <Link
-      href="/status"
-      className="inline-flex items-center gap-2.5 text-foreground hover:underline"
-    >
+    <Link href={href} className="inline-flex items-center gap-2.5 text-foreground hover:underline">
       <span
         aria-hidden
         className={`inline-flex h-4 w-4 items-center justify-center rounded-full ring-[3px] ${STATE_DOT[state]} ${RING[state]}`}
@@ -42,7 +35,7 @@ export function FooterStatus() {
           </svg>
         )}
       </span>
-      {WORDS[state]}
+      {words[state]}
     </Link>
   );
 }

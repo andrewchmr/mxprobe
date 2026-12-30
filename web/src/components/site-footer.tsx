@@ -1,11 +1,16 @@
-// The footer of every public page: each page of the site in one place, the live status line and
-// the notice.
+// The footer of every public page: each page of the site in one place, the live status line, the
+// language menu and the notice.
 import Link from 'next/link';
+import { FooterLang } from '@/components/footer-lang';
 import { FooterStatus } from '@/components/footer-status';
-import { comparisons } from '@/lib/compare';
+import { Rich } from '@/components/rich';
+import { SERVICE_SLUGS, serviceName } from '@/lib/compare';
+import { fill } from '@/lib/format';
+import { localHref, type Locale } from '@/lib/i18n';
 import { orderedPages } from '@/lib/source';
 import { GITHUB } from '@/lib/site';
-import { USE_CASE_SLUGS, useCases } from '@/lib/use-cases';
+import { USE_CASE_SLUGS, casePath } from '@/lib/use-cases';
+import { texts } from '@/messages';
 
 interface Item {
   href: string;
@@ -17,48 +22,53 @@ interface Item {
 /** The first cards of /use-cases; the last link of the column goes to all of them. */
 const FOOTER_USE_CASES = 4;
 
-function columns(): { title: string; items: Item[] }[] {
+function columns(lang: Locale): { title: string; items: Item[] }[] {
+  const { ui, useCases, compare } = texts(lang);
+  const w = ui.footer;
   return [
     {
-      title: 'Product',
+      title: w.product,
       items: [
-        { href: '/', label: 'Home' },
-        { href: '/pricing', label: 'Pricing' },
-        { href: '/reference', label: 'API reference' },
-        { href: '/status', label: 'Status' },
-        { href: '/dashboard', label: 'Dashboard' },
+        { href: '/', label: w.home },
+        { href: '/pricing', label: ui.nav.pricing },
+        { href: '/reference', label: ui.nav.reference },
+        { href: '/status', label: ui.nav.status },
+        { href: '/dashboard', label: ui.nav.dashboard },
       ],
     },
     {
-      title: 'Use cases',
+      title: w.useCases,
       items: [
         ...USE_CASE_SLUGS.slice(0, FOOTER_USE_CASES).map((slug) => ({
-          href: `/use-cases/${slug}`,
-          label: useCases[slug]!.title,
+          href: casePath(slug),
+          label: useCases[slug].title,
         })),
-        { href: '/use-cases', label: 'All use cases\u00a0→' },
+        { href: '/use-cases', label: `${w.allUseCases}\u00a0→` },
       ],
     },
     {
-      title: 'Docs',
-      items: orderedPages().map((p) => ({ href: p.url, label: p.data.title ?? p.url })),
+      title: w.docs,
+      items: orderedPages(lang).map((p) => ({ href: p.url, label: p.data.title ?? p.url })),
     },
     {
-      title: 'Compare',
+      title: w.compare,
       items: [
-        { href: '/best-email-verification-api', label: 'Best verification APIs 2026' },
-        { href: '/zerobounce-alternatives', label: 'ZeroBounce alternatives' },
-        { href: '/email-verification-cost-calculator', label: 'Cost calculator' },
-        ...comparisons.map((c) => ({ href: `/vs/${c.slug}`, label: c.short })),
+        { href: '/best-email-verification-api', label: w.best },
+        { href: '/zerobounce-alternatives', label: w.alternatives },
+        { href: '/email-verification-cost-calculator', label: w.calculator },
+        ...SERVICE_SLUGS.map((slug) => ({
+          href: `/vs/${slug}`,
+          label: fill(compare.versus.short, { name: serviceName(slug) }),
+        })),
       ],
     },
     {
-      title: 'Company',
+      title: w.company,
       items: [
-        { href: '/about', label: 'About' },
-        { href: '/contact', label: 'Contact' },
-        { href: '/terms', label: 'Terms' },
-        { href: '/privacy', label: 'Privacy' },
+        { href: '/about', label: w.about },
+        { href: '/contact', label: w.contact },
+        { href: '/terms', label: w.terms },
+        { href: '/privacy', label: w.privacy },
         { href: GITHUB, label: 'GitHub', file: true },
         { href: '/openapi.json', label: 'openapi.json', file: true },
         { href: '/llms.txt', label: 'llms.txt', file: true },
@@ -67,14 +77,15 @@ function columns(): { title: string; items: Item[] }[] {
   ];
 }
 
-export function SiteFooter() {
+export function SiteFooter({ lang, path }: { lang: Locale; path: string }) {
+  const w = texts(lang).ui.footer;
   return (
     <footer className="border-t border-border py-10 text-sm text-muted-foreground">
       <nav
-        aria-label="Site"
+        aria-label={w.label}
         className="grid grid-cols-2 gap-x-6 gap-y-8 sm:grid-cols-3 lg:grid-cols-5"
       >
-        {columns().map((col) => (
+        {columns(lang).map((col) => (
           <div key={col.title}>
             <h2 className="font-medium text-foreground">{col.title}</h2>
             <ul className="mt-3 space-y-2">
@@ -85,7 +96,11 @@ export function SiteFooter() {
                       {it.label}
                     </a>
                   ) : (
-                    <Link href={it.href} className="hover:text-foreground">
+                    // The address of a docs page has the language already.
+                    <Link
+                      href={it.href.startsWith(`/${lang}/`) ? it.href : localHref(lang, it.href)}
+                      className="hover:text-foreground"
+                    >
                       {it.label}
                     </Link>
                   )}
@@ -97,20 +112,18 @@ export function SiteFooter() {
       </nav>
       <div className="mt-10 border-t border-border pt-6">
         <div className="flex min-h-5 flex-wrap items-center justify-between gap-x-6 gap-y-4">
-          <FooterStatus />
+          <FooterStatus
+            href={localHref(lang, '/status')}
+            words={{ operational: w.operational, degraded: w.degraded, outage: w.outage }}
+          />
+          <div className="ml-auto">
+            <FooterLang current={lang} path={path} />
+          </div>
         </div>
         <div className="mt-4 space-y-1 text-xs">
+          <p>{w.facts}</p>
           <p>
-            The probe never sends a message. Checked addresses are deleted after 24 hours. The
-            engine and the command line tool are open source (MIT).
-          </p>
-          <p>
-            Built by{' '}
-            <a href="https://x.com/andrewchmr" className="hover:text-foreground">
-              @andrewchmr
-            </a>
-            . MX Probe is not affiliated with the mail providers or the services that it is compared
-            with.
+            <Rich text={w.notice} lang={lang} linkClass="hover:text-foreground" />
           </p>
         </div>
       </div>

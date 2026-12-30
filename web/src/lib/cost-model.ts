@@ -20,8 +20,6 @@ export interface Provider {
   priceUrl: string | null;
   /** Sizes that can be bought: checks and US dollars. */
   sizes: { checks: number; usd: number }[];
-  /** One short line about the rule. */
-  rule: string;
 }
 
 export const PROVIDERS: Provider[] = [
@@ -30,7 +28,6 @@ export const PROVIDERS: Provider[] = [
     name: 'MX Probe',
     priceUrl: null,
     sizes: [{ checks: PACK_CREDITS, usd: PACK_USD }],
-    rule: 'Packs of 10,000. Credits never expire.',
   },
   {
     id: 'millionverifier',
@@ -44,7 +41,6 @@ export const PROVIDERS: Provider[] = [
       { checks: 500_000, usd: 299 },
       { checks: 1_000_000, usd: 449 },
     ],
-    rule: 'Smallest pack 10,000. Credits never expire.',
   },
   {
     id: 'bouncer',
@@ -55,7 +51,6 @@ export const PROVIDERS: Provider[] = [
       { checks: 10_000, usd: 60 },
       { checks: 100_000, usd: 400 },
     ],
-    rule: 'Pay as you go. Credits never expire.',
   },
   {
     id: 'emailable',
@@ -69,7 +64,6 @@ export const PROVIDERS: Provider[] = [
       { checks: 500_000, usd: 1_350 },
       { checks: 1_000_000, usd: 2_100 },
     ],
-    rule: 'Pay as you go. Credits never expire.',
   },
   {
     id: 'hunter',
@@ -80,7 +74,6 @@ export const PROVIDERS: Provider[] = [
       { checks: 10_000, usd: 110 },
       { checks: 100_000, usd: 740 },
     ],
-    rule: 'A plan for 12 months that renews; credits last 12 months.',
   },
   {
     id: 'zerobounce',
@@ -91,7 +84,6 @@ export const PROVIDERS: Provider[] = [
       { checks: 10_000, usd: 129 },
       { checks: 100_000, usd: 649 },
     ],
-    rule: 'Pay as you go. Smallest pack 2,000.',
   },
 ];
 
@@ -141,8 +133,7 @@ export function computeCosts(checks: number): CostRow[] {
   }).sort((a, b) => a.usd - b.usd);
 }
 
-/** The price of one size of a provider, as "$39". */
-export function sizePrice(id: ProviderId, checks: number): string {
-  const p = PROVIDERS.find((x) => x.id === id)!;
-  return `$${cost(p, checks).toLocaleString('en-US')}`;
-}
+/** The price of one size of a provider, in US dollars. */
+export const sizePrice = (id: ProviderId, checks: number): number => cost(provider(id), checks);
+
+export const provider = (id: ProviderId): Provider => PROVIDERS.find((x) => x.id === id)!;

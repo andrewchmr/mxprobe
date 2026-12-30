@@ -13,18 +13,27 @@ import {
   type LucideIcon,
   Plug,
 } from 'lucide-react';
+import { useWords } from '@/hooks/use-words';
+import { localHref } from '@/lib/i18n';
+import type { AccountTexts } from '@/messages/en/account';
 
-const items: { href: string; label: string; icon: LucideIcon; external?: boolean }[] = [
-  { href: '/dashboard', label: 'Home', icon: House },
-  { href: '/dashboard/usage', label: 'Usage', icon: ChartLine },
-  { href: '/dashboard/keys', label: 'API keys', icon: KeyRound },
-  { href: '/dashboard/mcp', label: 'MCP', icon: Plug },
-  { href: '/dashboard/billing', label: 'Billing', icon: CreditCard },
-  { href: '/docs', label: 'Documentation', icon: BookOpen, external: true },
+const items: {
+  href: string;
+  label: keyof AccountTexts['nav'];
+  icon: LucideIcon;
+  external?: boolean;
+}[] = [
+  { href: '/dashboard', label: 'home', icon: House },
+  { href: '/dashboard/usage', label: 'usage', icon: ChartLine },
+  { href: '/dashboard/keys', label: 'keys', icon: KeyRound },
+  { href: '/dashboard/mcp', label: 'mcp', icon: Plug },
+  { href: '/dashboard/billing', label: 'billing', icon: CreditCard },
+  { href: '/docs', label: 'docs', icon: BookOpen, external: true },
 ];
 
 export function Nav({ horizontal = false }: { horizontal?: boolean }) {
   const path = usePathname();
+  const { lang, t } = useWords();
   return (
     <nav className={cn('flex gap-1', horizontal ? 'flex-row py-2' : 'flex-col')}>
       {items.map(({ href, label, icon: Icon, external }) => {
@@ -36,7 +45,7 @@ export function Nav({ horizontal = false }: { horizontal?: boolean }) {
         return (
           <Link
             key={href}
-            href={href}
+            href={localHref(lang, href)}
             target={external ? '_blank' : undefined}
             rel={external ? 'noreferrer' : undefined}
             aria-current={active ? 'page' : undefined}
@@ -48,7 +57,7 @@ export function Nav({ horizontal = false }: { horizontal?: boolean }) {
             )}
           >
             <Icon className="size-4 shrink-0" aria-hidden />
-            <span className="flex-1">{label}</span>
+            <span className="flex-1">{t.nav[label]}</span>
             {external ? (
               <ExternalLink className="size-3.5 text-muted-foreground/70" aria-hidden />
             ) : null}

@@ -7,8 +7,10 @@ import { Button } from '@/components/ui/button';
 import { api, type ApiKey, type Usage } from '@/lib/api';
 import { API } from '@/lib/site';
 import { useLoad } from '@/hooks/use-api';
+import { useWords } from '@/hooks/use-words';
+import { fill } from '@/lib/format';
+import { localHref } from '@/lib/i18n';
 import { useAccount } from './account';
-import { num } from './format';
 import { PageHeader } from './page-header';
 import { CopyButton, ErrorNote, Loading } from './parts';
 import { UnconfirmedNote } from './unconfirmed-note';
@@ -20,6 +22,8 @@ const SAMPLE = `curl ${API}/v1/verify \\
 
 export function HomeView() {
   const { account } = useAccount();
+  const { lang, t, f } = useWords();
+  const w = t.home;
   const { data, error } = useLoad('home', async () => {
     const [keys, usage] = await Promise.all([
       api<{ keys: ApiKey[] }>('GET', '/v1/keys'),
@@ -33,27 +37,25 @@ export function HomeView() {
   const { keys, usage } = data;
   return (
     <>
-      <PageHeader icon={House} title="Home" />
+      <PageHeader icon={House} title={t.nav.home} />
       <UnconfirmedNote keys={keys} />
 
       <section className="grid gap-4 sm:grid-cols-3">
-        <Stat label="Balance" value={num(account.credits)} unit="credits" />
-        <Stat label="Rate limit" value={num(account.checks_per_minute)} unit="checks per minute" />
+        <Stat label={w.balance} value={f.num(account.credits)} unit={w.credits} />
+        <Stat label={w.rateLimit} value={f.num(account.checks_per_minute)} unit={w.perMinute} />
         <Stat
-          label="Last 30 days"
-          value={num(usage.total.requests)}
-          unit={`requests, ${num(usage.total.credits)} credits`}
+          label={w.last30}
+          value={f.num(usage.total.requests)}
+          unit={fill(w.requests, { credits: f.num(usage.total.credits) })}
         />
       </section>
 
       <section className="mt-8 grid gap-4 lg:grid-cols-2">
         <Card>
           <CardHeader>
-            <CardTitle>Make your first request</CardTitle>
+            <CardTitle>{w.firstTitle}</CardTitle>
             <CardDescription>
-              {keys.length === 0
-                ? 'You have no API key yet. Create one, then run this.'
-                : `You have ${keys.length} active ${keys.length === 1 ? 'key' : 'keys'}. Put one in this command.`}
+              {keys.length === 0 ? w.noKey : fill(w.haveKeys, { n: f.num(keys.length) })}
             </CardDescription>
           </CardHeader>
           <CardContent className="space-y-4">
@@ -63,7 +65,7 @@ export function HomeView() {
               </pre>
               <CopyButton
                 value={SAMPLE}
-                label="the curl command"
+                label={w.command}
                 variant="ghost"
                 size="icon-sm"
                 event="sample_copied"
@@ -72,13 +74,11 @@ export function HomeView() {
             </div>
             <div className="flex flex-wrap gap-2">
               <Button asChild size="sm">
-                <Link href="/dashboard/keys">
-                  {keys.length === 0 ? 'Create a key' : 'Manage keys'}
-                </Link>
+                <Link href="/dashboard/keys">{keys.length === 0 ? w.createKey : w.manageKeys}</Link>
               </Button>
               <Button asChild size="sm" variant="outline">
-                <Link href="/docs" target="_blank" rel="noreferrer">
-                  Quickstart
+                <Link href={localHref(lang, '/docs')} target="_blank" rel="noreferrer">
+                  {w.quickstart}
                 </Link>
               </Button>
             </div>
@@ -87,17 +87,14 @@ export function HomeView() {
 
         <Card>
           <CardHeader>
-            <CardTitle>Credits</CardTitle>
-            <CardDescription>
-              One credit is one address checked. A check whose mail server could not be reached is
-              refunded. Credits never expire.
-            </CardDescription>
+            <CardTitle>{w.creditsTitle}</CardTitle>
+            <CardDescription>{w.creditsText}</CardDescription>
           </CardHeader>
           <CardContent className="space-y-4">
             <ul className="space-y-2 text-sm">
-              <Row href="/dashboard/usage" label="Requests and credits per day" />
-              <Row href="/dashboard/billing" label="Buy credits, payments and credit history" />
-              <Row href="/status" label="Public status of the API and the probe" external />
+              <Row href="/dashboard/usage" label={w.linkUsage} />
+              <Row href="/dashboard/billing" label={w.linkBilling} />
+              <Row href={localHref(lang, '/status')} label={w.linkStatus} external />
             </ul>
           </CardContent>
         </Card>

@@ -7,7 +7,7 @@ export const dynamic = 'force-static';
 export const dynamicParams = false;
 
 export const generateStaticParams = () =>
-  source.getPages().map((p) => ({ page: `${p.slugs[0] ?? 'index'}.md` }));
+  source.getPages('en').map((p) => ({ page: `${p.slugs[0] ?? 'index'}.md` }));
 
 export async function GET(_: Request, { params }: { params: Promise<{ page: string }> }) {
   const name = (await params).page.replace(/\.md$/, '');

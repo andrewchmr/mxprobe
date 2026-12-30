@@ -52,19 +52,3 @@ export const STATE_DOT: Record<StatusBody['state'], string> = {
   outage: 'bg-red-500',
   unknown: 'bg-neutral-400',
 };
-
-export const STATE_TEXT: Record<StatusBody['state'], string> = {
-  operational: 'All systems operational',
-  degraded: 'Degraded performance',
-  outage: 'Outage',
-  unknown: 'Status unknown',
-};
-
-/** The names of the health checks for a reader. A new check shows its own name. */
-export const CHECK_NAME: Record<string, { title: string; sub: string }> = {
-  api: { title: 'API', sub: 'The API answers a request.' },
-  smtp_probe: {
-    title: 'Mailbox probe',
-    sub: 'The probe asks a real mail server and gets a definite answer.',
-  },
-};

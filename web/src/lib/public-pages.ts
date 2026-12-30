@@ -1,11 +1,12 @@
-// Every public page that is not a docs page, in one list: the sitemap and /llms.txt read it.
-import { alternatives, best, comparisons } from './compare';
-import { calculator } from './calculator';
-import { about, contact } from './pages';
-import { pricing } from './pricing';
-import { USE_CASE_SLUGS, useCaseWords, useCases } from './use-cases';
+// Every public page that is not a docs page, in one list. The route of these pages
+// (app/[[...path]]), the sitemap and /llms.txt read it; site/views.tsx has the view of each one.
+import { texts, type Texts } from '@/messages';
+import { SERVICE_SLUGS, comparePages } from './compare';
+import type { Locale } from './i18n';
+import { USE_CASE_SLUGS, casePath } from './use-cases';
 
 export interface PublicPage {
+  /** The address without a language. */
   path: string;
   title: string;
   description: string;
@@ -13,39 +14,32 @@ export interface PublicPage {
   priority: number;
 }
 
+type Words = { title: string; description: string };
+
 const page = (
   path: string,
-  t: { title: string; description: string },
+  { title, description }: Words,
   priority: number,
   changes: PublicPage['changes'] = 'monthly',
-): PublicPage => ({ path, title: t.title, description: t.description, changes, priority });
+): PublicPage => ({ path, title, description, changes, priority });
 
-export const publicPages: PublicPage[] = [
-  page('/pricing', pricing, 0.8),
-  page('/use-cases', useCaseWords, 0.8),
-  ...USE_CASE_SLUGS.map((slug) => page(`/use-cases/${slug}`, useCases[slug]!, 0.7)),
-  page('/best-email-verification-api', best, 0.8),
-  page('/zerobounce-alternatives', alternatives, 0.8),
-  page('/email-verification-cost-calculator', calculator, 0.8),
-  ...comparisons.map((c) => page(`/vs/${c.slug}`, c, 0.7)),
-  page(
-    '/status',
-    { title: 'Status', description: 'Live state of the API and the mailbox probe, 90 days.' },
-    0.6,
-    'hourly',
-  ),
-  page('/about', about, 0.5),
-  page('/contact', contact, 0.5),
-  page(
-    '/terms',
-    { title: 'Terms of service', description: 'The terms for using the API and the site.' },
-    0.2,
-    'yearly',
-  ),
-  page(
-    '/privacy',
-    { title: 'Privacy policy', description: 'What is stored, why, and for how long.' },
-    0.2,
-    'yearly',
-  ),
-];
+function list(lang: Locale, t: Texts): PublicPage[] {
+  const c = comparePages(lang, t.compare);
+  return [
+    page('/', t.ui.meta, 1, 'weekly'),
+    page('/pricing', t.pages.pricing, 0.8),
+    page('/use-cases', t.ui.useCases, 0.8),
+    ...USE_CASE_SLUGS.map((slug) => page(casePath(slug), t.useCases[slug], 0.7)),
+    page('/best-email-verification-api', c.best, 0.8),
+    page('/zerobounce-alternatives', c.alternatives, 0.8),
+    page('/email-verification-cost-calculator', t.pages.calculator, 0.8),
+    ...SERVICE_SLUGS.map((slug) => page(`/vs/${slug}`, c.versus[slug], 0.7)),
+    page('/status', t.ui.status, 0.6, 'hourly'),
+    page('/about', t.pages.about, 0.5),
+    page('/contact', t.pages.contact, 0.5),
+    page('/terms', t.legal.terms, 0.2, 'yearly'),
+    page('/privacy', t.legal.privacy, 0.2, 'yearly'),
+  ];
+}
+
+export const publicPages = (lang: Locale): PublicPage[] => list(lang, texts(lang));

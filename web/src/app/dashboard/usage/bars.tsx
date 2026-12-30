@@ -1,7 +1,8 @@
 'use client';
 
 import { useState } from 'react';
-import { num, shortDay } from '../format';
+import { useWords } from '@/hooks/use-words';
+import { fill } from '@/lib/format';
 
 export interface Point {
   /** YYYY-MM-DD, UTC. */
@@ -19,6 +20,7 @@ export function niceMax(max: number): number {
 
 /** Daily bar chart, one series, one hue. Hover shows the value. */
 export function Bars({ points, unit }: { points: Point[]; unit: string }) {
+  const { t, f } = useWords();
   const [hover, setHover] = useState<number | null>(null);
   // At least 4, so that a quarter of the axis is a whole number.
   const top = Math.max(4, niceMax(Math.max(...points.map((p) => p.value))));
@@ -36,7 +38,7 @@ export function Bars({ points, unit }: { points: Point[]; unit: string }) {
               className="absolute right-0 -translate-y-1/2"
               style={{ top: `${(1 - t / top) * 100}%` }}
             >
-              {num(t)}
+              {f.num(t)}
             </span>
           ))}
         </div>
@@ -72,7 +74,7 @@ export function Bars({ points, unit }: { points: Point[]; unit: string }) {
           <div className="mt-2 flex text-[11px] text-muted-foreground">
             {points.map((p, i) => (
               <div key={p.day} className="flex-1 text-center whitespace-nowrap">
-                {i % every === 0 ? shortDay(p.day) : ''}
+                {i % every === 0 ? f.shortDay(p.day) : ''}
               </div>
             ))}
           </div>
@@ -82,9 +84,9 @@ export function Bars({ points, unit }: { points: Point[]; unit: string }) {
               style={{ left: `${((hover! + 0.5) / points.length) * 100}%` }}
               role="status"
             >
-              <div className="text-muted-foreground">{shortDay(h.day)}</div>
+              <div className="text-muted-foreground">{f.shortDay(h.day)}</div>
               <div className="font-medium tabular-nums">
-                {num(h.value)} {unit}
+                {f.num(h.value)} {unit}
               </div>
             </div>
           ) : null}
@@ -94,12 +96,12 @@ export function Bars({ points, unit }: { points: Point[]; unit: string }) {
           which stretched the page by the table's full height. */}
       <div className="sr-only">
         <table>
-          <caption>{`${unit} per day`}</caption>
+          <caption>{fill(t.usage.perDay, { unit })}</caption>
           <tbody>
             {points.map((p) => (
               <tr key={p.day}>
                 <th scope="row">{p.day}</th>
-                <td>{num(p.value)}</td>
+                <td>{f.num(p.value)}</td>
               </tr>
             ))}
           </tbody>

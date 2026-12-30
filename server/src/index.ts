@@ -49,12 +49,16 @@ server.listen(PORT, HOST, () => {
   console.info(`mxprobe-server ${VERSION} on http://${HOST}:${PORT} db=${DB_PATH} telegram=${notifier.configured.telegram} email=${notifier.configured.email} sequenzy=${notifier.configured.templates} stripe=${!!(env.STRIPE_SECRET_KEY && env.STRIPE_PRICE_ID)} google=${!!(env.GOOGLE_CLIENT_ID && env.GOOGLE_CLIENT_SECRET)}`);
 });
 
-// The privacy line on the site says 24 hours. Keep it true.
+// The privacy page of the site gives these times. Keep them true.
 function purge(): void {
   const cutoff = new Date(Date.now() - RETENTION_HOURS * 3600 * 1000).toISOString();
   try {
     const n = db.purgeLog(cutoff);
     if (n) console.info(`[purge] deleted ${n} verify_log rows older than ${cutoff}`);
+    // The records of a sign-in with Google and the codes of a connection work for 10 minutes at most.
+    const short = new Date(Date.now() - 10 * 60 * 1000).toISOString();
+    db.pruneGoogleLogins(short);
+    db.pruneOauthCodes(short);
   } catch (err) {
     console.error("[purge] failed:", err instanceof Error ? err.message : err);
   }

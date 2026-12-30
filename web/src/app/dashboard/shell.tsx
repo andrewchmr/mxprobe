@@ -16,7 +16,10 @@ import {
 import { Toaster } from '@/components/ui/sonner';
 import { BrandMark } from '@/components/brand-mark';
 import { ApiError, api, type Account } from '@/lib/api';
+import { Rich } from '@/components/rich';
 import { signOutLocal, useToken } from '@/hooks/use-api';
+import { useWords } from '@/hooks/use-words';
+import { localHref } from '@/lib/i18n';
 import { AccountContext } from './account';
 import { Nav } from './nav';
 import { UserMenu } from './user-menu';
@@ -24,6 +27,7 @@ import { Surface } from './surface';
 
 export function Shell({ children }: { children: ReactNode }) {
   const token = useToken();
+  const { lang, t } = useWords();
   const [account, setAccount] = useState<Account | undefined>(undefined);
   // False on the server and in the first frame, so the static file and the first render agree.
   const mounted = useSyncExternalStore(
@@ -65,7 +69,10 @@ export function Shell({ children }: { children: ReactNode }) {
         <Surface name="dashboard" />
         <aside className="sticky top-0 hidden h-screen w-64 shrink-0 flex-col border-r bg-muted/30 md:flex">
           <div className="flex h-14 items-center px-5">
-            <Link href="/" className="flex items-center gap-2 font-semibold tracking-tight">
+            <Link
+              href={localHref(lang, '/')}
+              className="flex items-center gap-2 font-semibold tracking-tight"
+            >
               <BrandMark />
               MX Probe
             </Link>
@@ -81,7 +88,10 @@ export function Shell({ children }: { children: ReactNode }) {
         <div className="flex min-w-0 flex-1 flex-col">
           {/* Small screens: brand row and a horizontal nav. */}
           <header className="flex h-14 items-center justify-between border-b px-4 md:hidden">
-            <Link href="/" className="flex items-center gap-2 font-semibold tracking-tight">
+            <Link
+              href={localHref(lang, '/')}
+              className="flex items-center gap-2 font-semibold tracking-tight"
+            >
               <BrandMark />
               MX Probe
             </Link>
@@ -98,7 +108,7 @@ export function Shell({ children }: { children: ReactNode }) {
       </div>
       <noscript>
         <p className="p-6 text-sm">
-          The dashboard needs JavaScript. The CLI does the same: <code>npx mxprobe --help</code>
+          <Rich text={t.common.noScript} lang={lang} />
         </p>
       </noscript>
     </AccountContext.Provider>

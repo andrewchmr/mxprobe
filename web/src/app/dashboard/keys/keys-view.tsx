@@ -1,7 +1,6 @@
 'use client';
 
 import { useState, type FormEvent } from 'react';
-import Link from 'next/link';
 import { toast } from 'sonner';
 import { Ellipsis, KeyRound, Plus } from 'lucide-react';
 import { Badge } from '@/components/ui/badge';
@@ -34,11 +33,15 @@ import {
 import { api, type ApiKey } from '@/lib/api';
 import { track } from '@/lib/track';
 import { useAction, useLoad } from '@/hooks/use-api';
-import { date } from '../format';
+import { useWords } from '@/hooks/use-words';
+import { Rich } from '@/components/rich';
+import { fill } from '@/lib/format';
 import { PageHeader } from '../page-header';
 import { Empty, ErrorNote, Loading, Secret, StateBadge, inlineLink } from '../parts';
 
 function CreateKeyButton({ disabled, onCreated }: { disabled: boolean; onCreated: () => void }) {
+  const { lang, t } = useWords();
+  const w = t.keys;
   const [open, setOpen] = useState(false);
   const [fresh, setFresh] = useState<string | null>(null);
   const { busy, error, run, clear } = useAction();
@@ -67,38 +70,36 @@ function CreateKeyButton({ disabled, onCreated }: { disabled: boolean; onCreated
       <DialogTrigger asChild>
         <Button disabled={disabled}>
           <Plus aria-hidden />
-          Create key
+          {w.create}
         </Button>
       </DialogTrigger>
       <DialogContent className="sm:max-w-md">
         {fresh ? (
           <>
             <DialogHeader>
-              <DialogTitle>Your new key</DialogTitle>
-              <DialogDescription>
-                Copy it now. It is shown once and only a hash is stored.
-              </DialogDescription>
+              <DialogTitle>{w.newTitle}</DialogTitle>
+              <DialogDescription>{w.newText}</DialogDescription>
             </DialogHeader>
-            <Secret value={fresh} label="key" event="key_copied" />
+            <Secret value={fresh} label={w.key} event="key_copied" />
             <DialogFooter>
-              <Button onClick={() => close(false)}>Done</Button>
+              <Button onClick={() => close(false)}>{w.done}</Button>
             </DialogFooter>
           </>
         ) : (
           <form onSubmit={create} className="contents">
             <DialogHeader>
-              <DialogTitle>Create API key</DialogTitle>
+              <DialogTitle>{w.createTitle}</DialogTitle>
               <DialogDescription>
-                Send it as <code>Authorization: Bearer</code>. All keys use the same credits.
+                <Rich text={w.createText} lang={lang} />
               </DialogDescription>
             </DialogHeader>
             <ErrorNote error={error} />
             <div className="grid gap-2">
-              <Label htmlFor="key-name">Name</Label>
+              <Label htmlFor="key-name">{w.name}</Label>
               <Input
                 id="key-name"
                 name="name"
-                placeholder="For example laptop or prod"
+                placeholder={w.namePlaceholder}
                 maxLength={60}
                 autoComplete="off"
                 autoFocus
@@ -106,10 +107,10 @@ function CreateKeyButton({ disabled, onCreated }: { disabled: boolean; onCreated
             </div>
             <DialogFooter>
               <Button type="button" variant="outline" onClick={() => close(false)}>
-                Cancel
+                {t.common.cancel}
               </Button>
               <Button type="submit" disabled={busy}>
-                Create key
+                {w.create}
               </Button>
             </DialogFooter>
           </form>
@@ -120,6 +121,8 @@ function CreateKeyButton({ disabled, onCreated }: { disabled: boolean; onCreated
 }
 
 export function KeysView() {
+  const { lang, t, f } = useWords();
+  const w = t.keys;
   const { data, error, reload } = useLoad('keys', () =>
     api<{ keys: ApiKey[]; max: number }>('GET', '/v1/keys'),
   );
@@ -135,19 +138,19 @@ export function KeysView() {
   const revoke = (k: ApiKey) =>
     run(async () => {
       await api('DELETE', `/v1/keys/${k.id}`);
-      toast.success('Key revoked');
+      toast.success(w.revoked);
       await reload();
     });
   const keep = (k: ApiKey) =>
     run(async () => {
       await api('POST', `/v1/keys/${k.id}/confirm`, {});
-      toast.success('Key kept');
+      toast.success(w.kept);
       await reload();
     });
 
   return (
     <>
-      <PageHeader icon={KeyRound} title="API keys">
+      <PageHeader icon={KeyRound} title={w.title}>
         <CreateKeyButton disabled={keys.length >= max} onCreated={() => void reload()} />
       </PageHeader>
       <ErrorNote error={failed} className="mb-4" />
@@ -157,35 +160,39 @@ export function KeysView() {
           key={k.id}
           className="mb-6 rounded-lg border border-amber-500/40 bg-amber-500/10 p-4"
         >
-          <h2 className="font-medium">Is this key yours?</h2>
+          <h2 className="font-medium">{w.yoursTitle}</h2>
           <p className="mt-1 max-w-3xl text-sm text-muted-foreground">
-            The key <code className="font-mono text-xs">{k.prefix}…</code> was made on{' '}
-            {date(k.created_at)} with a signup by API, before this address was proved. If you or
-            your agent made it, keep it. If not, another person used your address: revoke the key.
-            You can buy credits after you decide.
+            <Rich
+              text={w.yoursText}
+              lang={lang}
+              values={{
+                prefix: <code className="font-mono text-xs">{k.prefix}…</code>,
+                date: f.date(k.created_at),
+              }}
+            />
           </p>
           <div className="mt-3 flex flex-wrap gap-2">
             <Button size="sm" disabled={busy} onClick={() => void keep(k)}>
-              Keep the key
+              {w.keep}
             </Button>
             <Button size="sm" variant="outline" disabled={busy} onClick={() => setAsked(k)}>
-              Revoke the key
+              {w.revokeThe}
             </Button>
           </div>
         </section>
       ))}
 
       {keys.length === 0 ? (
-        <Empty title="No API keys yet">Create one to start sending requests.</Empty>
+        <Empty title={w.emptyTitle}>{w.emptyText}</Empty>
       ) : (
         <Table>
           <TableHeader>
             <TableRow>
-              <TableHead>Name</TableHead>
-              <TableHead>Status</TableHead>
-              <TableHead>Secret key</TableHead>
-              <TableHead>Created</TableHead>
-              <TableHead>Last used</TableHead>
+              <TableHead>{w.name}</TableHead>
+              <TableHead>{w.status}</TableHead>
+              <TableHead>{w.secret}</TableHead>
+              <TableHead>{w.created}</TableHead>
+              <TableHead>{w.lastUsed}</TableHead>
               <TableHead className="w-10" />
             </TableRow>
           </TableHeader>
@@ -193,17 +200,17 @@ export function KeysView() {
             {keys.map((k) => (
               <TableRow key={k.id}>
                 <TableCell className="font-medium">
-                  {k.name || <span className="text-muted-foreground">Unnamed</span>}
+                  {k.name || <span className="text-muted-foreground">{w.unnamed}</span>}
                 </TableCell>
                 <TableCell>
                   {k.unconfirmed ? (
-                    <StateBadge tone="warn">Waits for you</StateBadge>
+                    <StateBadge tone="warn">{w.waits}</StateBadge>
                   ) : (
                     <Badge
                       variant="outline"
                       className="border-emerald-500/30 bg-emerald-500/10 text-emerald-700 dark:text-emerald-400"
                     >
-                      Active
+                      {w.active}
                     </Badge>
                   )}
                 </TableCell>
@@ -213,10 +220,10 @@ export function KeysView() {
                   </code>
                 </TableCell>
                 <TableCell className="text-muted-foreground tabular-nums">
-                  {date(k.created_at)}
+                  {f.date(k.created_at)}
                 </TableCell>
                 <TableCell className="text-muted-foreground tabular-nums">
-                  {k.last_used_at ? date(k.last_used_at) : 'Never'}
+                  {k.last_used_at ? f.date(k.last_used_at) : t.common.never}
                 </TableCell>
                 <TableCell className="text-right">
                   <DropdownMenu>
@@ -224,7 +231,7 @@ export function KeysView() {
                       <Button
                         size="icon"
                         variant="ghost"
-                        aria-label={`Actions for ${k.name || k.prefix}`}
+                        aria-label={fill(w.actionsFor, { name: k.name || k.prefix })}
                       >
                         <Ellipsis aria-hidden />
                       </Button>
@@ -235,7 +242,7 @@ export function KeysView() {
                         disabled={busy}
                         onSelect={() => setAsked(k)}
                       >
-                        Revoke key
+                        {w.revoke}
                       </DropdownMenuItem>
                     </DropdownMenuContent>
                   </DropdownMenu>
@@ -249,16 +256,14 @@ export function KeysView() {
       <Dialog open={asked !== null} onOpenChange={(open) => !open && setAsked(null)}>
         <DialogContent className="sm:max-w-md">
           <DialogHeader>
-            <DialogTitle>Revoke this key?</DialogTitle>
+            <DialogTitle>{w.revokeTitle}</DialogTitle>
             <DialogDescription>
-              {asked
-                ? `Each program that uses ${asked.name || asked.prefix} stops at once. You cannot undo this. Your credits stay.`
-                : ''}
+              {asked ? fill(w.revokeText, { name: asked.name || asked.prefix }) : ''}
             </DialogDescription>
           </DialogHeader>
           <DialogFooter>
             <Button type="button" variant="outline" onClick={() => setAsked(null)}>
-              Cancel
+              {t.common.cancel}
             </Button>
             <Button
               type="button"
@@ -268,18 +273,14 @@ export function KeysView() {
                 setAsked(null);
               }}
             >
-              Revoke key
+              {w.revoke}
             </Button>
           </DialogFooter>
         </DialogContent>
       </Dialog>
 
       <p className="mt-8 text-sm text-muted-foreground">
-        To use a key with Claude Code, Cursor or another MCP client, see{' '}
-        <Link href="/dashboard/mcp" className={inlineLink}>
-          MCP
-        </Link>
-        . You can have {max} keys, for example one for each agent.
+        <Rich text={w.foot} lang={lang} linkClass={inlineLink} values={{ max }} />
       </p>
     </>
   );

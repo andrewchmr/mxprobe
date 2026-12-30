@@ -1,6 +1,7 @@
 // Text views of the docs for agents and LLMs: /llms.txt (index), /llms-full.txt (everything) and
 // /docs/<page>.md (one page). Built from the same MDX as the site, so they cannot drift.
 import 'server-only';
+import { MCP_ADD, MCP_ADD_LOCAL, MCP_URL } from './mcp-setup';
 import { publicPages } from './public-pages';
 import { API, EMAIL, FREE_CREDITS, GITHUB, PACK_USD, SITE } from './site';
 import { orderedPages, source } from './source';
@@ -18,7 +19,8 @@ Source: ${GITHUB}
 Contact: ${EMAIL}
 
 An agent's full loop: POST /v1/signup with the operator's address, keep api_key, POST /v1/verify before every send. On 402 show checkout_url to the operator: a person pays there, and the credits land on the key.
-MCP server, one line: claude mcp add mxprobe -- npx -y mxprobe mcp
+MCP server (hosted, sign-in in the browser): ${MCP_URL}. In Claude Code: ${MCP_ADD}
+The same server on your machine, with a free DNS check that needs no key: ${MCP_ADD_LOCAL}
 Not available: file upload, finding addresses, spam-trap flags. The probe never sends a message.
 `;
 
@@ -28,10 +30,12 @@ export function pageMarkdownUrl(url: string): string {
 
 /** /llms.txt: short index with one line per page, in sidebar order. */
 export function llmsIndex(): string {
-  const docs = orderedPages().map((p) =>
+  const docs = orderedPages('en').map((p) =>
     `- [${p.data.title}](${pageMarkdownUrl(p.url)}): ${p.data.description ?? ''}`.trimEnd(),
   );
-  const pages = publicPages.map((p) => `- [${p.title}](${SITE}${p.path}): ${p.description}`);
+  const pages = publicPages('en')
+    .filter((p) => p.path !== '/')
+    .map((p) => `- [${p.title}](${SITE}${p.path}): ${p.description}`);
   return `${llmsIntro}
 ## Docs
 
@@ -47,7 +51,7 @@ ${pages.join('\n')}
 
 /** One docs page as Markdown. */
 export async function pageMarkdown(slug: string[] | undefined): Promise<string | null> {
-  const page = source.getPage(slug);
+  const page = source.getPage(slug, 'en');
   if (!page) return null;
   const body = await page.data.getText('processed');
   return `# ${page.data.title}\n\n${page.data.description ? `> ${page.data.description}\n\n` : ''}${body.trim()}\n`;
@@ -56,7 +60,7 @@ export async function pageMarkdown(slug: string[] | undefined): Promise<string |
 /** /llms-full.txt: every docs page, in sidebar order. */
 export async function llmsFull(): Promise<string> {
   const parts: string[] = [llmsIntro];
-  for (const p of orderedPages()) {
+  for (const p of orderedPages('en')) {
     const body = await p.data.getText('processed');
     parts.push(`\n---\n\n# ${p.data.title}\n\nSource: ${SITE}${p.url}\n\n${body.trim()}\n`);
   }

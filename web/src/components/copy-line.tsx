@@ -27,7 +27,13 @@ function useCopy(text: string) {
   return { copied, copy };
 }
 
-export function CopyLine({ text }: { text: string }) {
+/** The words of the button. */
+export interface CopyWords {
+  copy: string;
+  copied: string;
+}
+
+export function CopyLine({ text, words }: { text: string; words: CopyWords }) {
   const { copied, copy } = useCopy(text);
   return (
     <div className="my-5 flex items-start gap-3 rounded-lg border border-neutral-200 bg-neutral-50 py-3 pr-2 pl-4">
@@ -38,8 +44,8 @@ export function CopyLine({ text }: { text: string }) {
         type="button"
         onClick={copy}
         data-umami-event="copy-line"
-        aria-label={copied ? 'Copied' : 'Copy'}
-        title={copied ? 'Copied' : 'Copy'}
+        aria-label={copied ? words.copied : words.copy}
+        title={copied ? words.copied : words.copy}
         className="shrink-0 rounded-md p-1.5 text-neutral-500 transition-colors hover:bg-neutral-200 hover:text-neutral-900"
       >
         {copied ? (
@@ -52,7 +58,7 @@ export function CopyLine({ text }: { text: string }) {
   );
 }
 
-export function CodeBlock({ code }: { code: string }) {
+export function CodeBlock({ code, words }: { code: string; words: CopyWords }) {
   const { copied, copy } = useCopy(code);
   return (
     <div className="relative my-5">
@@ -63,8 +69,8 @@ export function CodeBlock({ code }: { code: string }) {
         type="button"
         onClick={copy}
         data-umami-event="copy-code"
-        aria-label={copied ? 'Copied' : 'Copy'}
-        title={copied ? 'Copied' : 'Copy'}
+        aria-label={copied ? words.copied : words.copy}
+        title={copied ? words.copied : words.copy}
         className="absolute top-2 right-2 rounded-md p-1.5 text-neutral-400 transition-colors hover:bg-white/10 hover:text-white"
       >
         {copied ? (

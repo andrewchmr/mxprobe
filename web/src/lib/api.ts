@@ -49,17 +49,21 @@ interface ErrorBody {
   error?: string;
   message?: string;
   fix?: string;
+  [more: string]: unknown;
 }
 
 export class ApiError extends Error {
   status: number;
   code: string;
   fix: string;
+  /** The whole answer: some errors have more fields. */
+  body: ErrorBody;
   constructor(status: number, body: ErrorBody) {
     super(body.message || `The API answered ${status}`);
     this.status = status;
     this.code = body.error || 'error';
     this.fix = body.fix || '';
+    this.body = body;
   }
 }
 
@@ -119,6 +123,17 @@ export interface Account {
   payments: boolean;
 }
 
+/** GET /v1/oauth/request: the app that asks for access, and the account that would give it. */
+export interface ConnectRequest {
+  client_name: string;
+  sent_to: string;
+  /** A website, a program on this computer, or an app that opens addresses of its own. */
+  sent_to_kind: 'site' | 'computer' | 'app';
+  email: string;
+  credits: number;
+  too_many_keys: boolean;
+}
+
 export interface ApiKey {
   id: number;
   name: string;
@@ -173,6 +188,6 @@ export interface StatusBody {
 
 // ---------------------------------------------------------------- text helpers
 
-export const when = (iso: string | null | undefined) =>
-  iso ? `${iso.slice(0, 16).replace('T', ' ')} UTC` : 'never';
+export const when = (iso: string | null | undefined, never: string) =>
+  iso ? `${iso.slice(0, 16).replace('T', ' ')} UTC` : never;
 export const day = (iso: string | null | undefined) => (iso ? iso.slice(0, 10) : '');

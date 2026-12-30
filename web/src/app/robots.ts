@@ -4,7 +4,7 @@ import type { MetadataRoute } from 'next';
 // to be found by agents. Account pages are not content.
 const publicRules = {
   allow: '/',
-  disallow: ['/dashboard', '/login', '/paid'],
+  disallow: ['/dashboard', '/login', '/oauth', '/paid'],
 };
 
 export const dynamic = 'force-static';

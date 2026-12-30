@@ -6,7 +6,8 @@ import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { cn } from 'cn';
 import { Check, Copy } from 'lucide-react';
 import { toast } from 'sonner';
-import { failure } from '@/lib/api';
+import { useWords } from '@/hooks/use-words';
+import { fill } from '@/lib/format';
 import { track } from '@/lib/track';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -57,10 +58,11 @@ export function Note({
 
 /** The failure of a read or of an action, when there is one. */
 export function ErrorNote({ error, className }: { error?: Error | null; className?: string }) {
+  const { fail } = useWords();
   if (!error) return null;
   return (
     <Note tone="error" className={className}>
-      {failure(error)}
+      {fail(error)}
     </Note>
   );
 }
@@ -68,20 +70,22 @@ export function ErrorNote({ error, className }: { error?: Error | null; classNam
 /** A button that copies `value`. The tick shows only when the write succeeded. */
 export function CopyButton({
   value,
-  label = 'value',
+  label,
   variant = 'outline',
   size = 'icon',
   event,
   className,
 }: {
   value: string;
-  label?: string;
+  /** What the button copies, for a screen reader. */
+  label: string;
   variant?: 'outline' | 'ghost';
   size?: 'icon' | 'icon-sm';
   /** The name of the action in the page analytics. */
   event?: string;
   className?: string;
 }) {
+  const { t } = useWords();
   const [copied, setCopied] = useState(false);
   const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   useEffect(() => () => clearTimeout(timer.current), []);
@@ -90,12 +94,12 @@ export function CopyButton({
     try {
       await navigator.clipboard.writeText(value);
     } catch {
-      toast.error('Could not copy. Select the text instead.');
+      toast.error(t.common.copyFailed);
       return;
     }
     if (event) track(event);
     setCopied(true);
-    toast.success('Copied');
+    toast.success(t.common.copied);
     clearTimeout(timer.current);
     timer.current = setTimeout(() => setCopied(false), 2000);
   }
@@ -107,7 +111,7 @@ export function CopyButton({
       variant={variant}
       className={className}
       onClick={copy}
-      aria-label={copied ? `${label} copied` : `Copy ${label}`}
+      aria-label={fill(copied ? t.common.copiedWhat : t.common.copyWhat, { what: label })}
     >
       {copied ? <Check aria-hidden /> : <Copy aria-hidden />}
     </Button>
@@ -115,7 +119,7 @@ export function CopyButton({
 }
 
 /** A value to copy, in one line: a key, a password, a command. */
-export function Secret({ value, label, event }: { value: string; label?: string; event?: string }) {
+export function Secret({ value, label, event }: { value: string; label: string; event?: string }) {
   return (
     <div className="flex items-center gap-2">
       {/* min-w-0: without it the flex item refuses to go under the width of the value
@@ -149,8 +153,9 @@ export function Empty({ title, children }: { title: string; children?: ReactNode
 
 /** Grey bars in the place of a page while its data is on the way. */
 export function Loading({ rows = 3 }: { rows?: number }) {
+  const { t } = useWords();
   return (
-    <div className="space-y-4" aria-busy="true" aria-label="Loading">
+    <div className="space-y-4" aria-busy="true" aria-label={t.common.loading}>
       <Skeleton className="h-9 w-56" />
       {Array.from({ length: rows }, (_, i) => (
         <Skeleton key={i} className="h-24 w-full" />
